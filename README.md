@@ -8,7 +8,7 @@ A festive, interactive Christmas tree overlay for your desktop. Built with C++ a
 
 ## ✨ Features
 
-- **🌲 Procedural Tree Generation**: Every time you select "Prosedürel" (Procedural), a unique, symmetrical tree is generated just for you.
+- **🌲 8 Conifer Tree Varieties**: Choose from 7 handcrafted layered styles (*Klasik Köknar*, *Karlı Çam*, *Mavi Ladin*, *Gece Çamı*, *Altın Selvi*, *Buzul Ladini*, *Kızıl Sedir*) or generate a natural, botanically proportioned conifer with **Prosedürel**.
 - **🎁 Falling Gift Boxes**: Choose from 9 combinations of colors (Red, Blue, Gold) and sizes (Small, Medium, Large). Watch them fall gracefully from your cursor to the floor, or drag them to reposition.
 - **🎨 Interactive Decoration**: Click to place ornaments, stars, or hanging cardboard text messages on your tree, and drag any item to rearrange.
 - **❄️ Dynamic Parallax Snow**: Two-layer depth snow synced to your active monitor, with right-click options to "Karı Artır" (Increase Snow) or "Karı Azalt" (Decrease Snow).

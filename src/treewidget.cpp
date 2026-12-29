@@ -29,7 +29,7 @@ TreeWidget::TreeWidget(QWidget *parent) : QWidget(parent) {
   setAttribute(Qt::WA_NoSystemBackground);
   setFixedSize(TREE_WIDTH, TREE_HEIGHT);
 
-  setupTreePath();
+  rebuildTree();
 
   m_timer = new QTimer(this);
   connect(m_timer, &QTimer::timeout, this, &TreeWidget::updateAnimations);
@@ -114,107 +114,17 @@ int TreeWidget::hitTestGift(const QPointF &pos) const {
   return -1;
 }
 
-void TreeWidget::setupTreePath() {
-  m_treePath = QPainterPath();
+void TreeWidget::rebuildTree() {
+  m_treeModel =
+      TreeRenderer::generate(m_treeType, TREE_WIDTH, TREE_HEIGHT, FLOOR_Y);
+  m_treePath = m_treeModel.hitPath;
+  refreshTreePixmap();
+}
 
-  float w = TREE_WIDTH;
-  float centerX = w / 2.0f;
-
-  if (m_treeType == TreeType::Classic || m_treeType == TreeType::Dark) {
-    // Simple tiered triangle shape
-    m_treePath.moveTo(centerX, 20); // Top
-
-    // Tier 1
-    m_treePath.lineTo(centerX + 60, 120);
-    m_treePath.lineTo(centerX + 30, 120);
-    // Tier 2
-    m_treePath.lineTo(centerX + 100, 240);
-    m_treePath.lineTo(centerX + 50, 240);
-    // Tier 3
-    m_treePath.lineTo(centerX + 150, 400);
-
-    // Bottom
-    m_treePath.lineTo(centerX + 20, 400);
-    m_treePath.lineTo(centerX + 20, 450); // Trunk
-    m_treePath.lineTo(centerX - 20, 450);
-    m_treePath.lineTo(centerX - 20, 400);
-
-    m_treePath.lineTo(centerX - 150, 400);
-
-    // Tier 3 (left)
-    m_treePath.lineTo(centerX - 50, 240);
-    m_treePath.lineTo(centerX - 100, 240);
-    // Tier 2 (left)
-    m_treePath.lineTo(centerX - 30, 120);
-    m_treePath.lineTo(centerX - 60, 120);
-
-    m_treePath.closeSubpath();
-  } else if (m_treeType == TreeType::Procedural) {
-    // Procedural: Randomly generated symmetrical tiers
-    auto *rng = QRandomGenerator::global();
-    int tiers = rng->bounded(3, 7); // 3 to 6 tiers
-    float totalHeight = 400.0f;
-    float currentY = 20.0f;
-    float tierHeight = totalHeight / tiers;
-
-    m_treePath.moveTo(centerX, currentY);
-
-    QVector<QPointF> rightPoints;
-    float maxWidth = 160.0f;
-    float currentWidth = 40.0f;
-
-    for (int i = 0; i < tiers; ++i) {
-      float nextY = currentY + tierHeight;
-      float nextWidth = currentWidth + (maxWidth - 40.0f) / tiers +
-                        (static_cast<float>(rng->generateDouble()) * 20.0f -
-                         10.0f);
-
-      // Outer point of the tier
-      rightPoints.append(QPointF(centerX + nextWidth, nextY));
-
-      // Inward "shoulder" point
-      currentY = nextY;
-      if (i < tiers - 1) {
-        currentWidth = nextWidth -
-                       (static_cast<float>(rng->generateDouble()) * 20.0f +
-                        20.0f);
-        rightPoints.append(QPointF(centerX + currentWidth, currentY));
-      }
-    }
-
-    // Draw right side
-    for (const auto &p : rightPoints) {
-      m_treePath.lineTo(p);
-    }
-
-    // Trunk
-    float trunkW = static_cast<float>(rng->generateDouble()) * 30.0f + 30.0f;
-    float trunkH = static_cast<float>(rng->generateDouble()) * 20.0f + 30.0f;
-    m_treePath.lineTo(centerX + trunkW / 2, currentY);
-    m_treePath.lineTo(centerX + trunkW / 2, currentY + trunkH);
-    m_treePath.lineTo(centerX - trunkW / 2, currentY + trunkH);
-    m_treePath.lineTo(centerX - trunkW / 2, currentY);
-
-    // Draw left side (mirrored right side in reverse)
-    for (int i = rightPoints.size() - 1; i >= 0; --i) {
-      m_treePath.lineTo(centerX - (rightPoints[i].x() - centerX),
-                        rightPoints[i].y());
-    }
-
-    m_treePath.closeSubpath();
-  } else {
-    // Snowy: More rounded/fluffy
-    m_treePath.moveTo(centerX, 10);
-    m_treePath.quadTo(centerX + 80, 130, centerX + 40, 130);
-    m_treePath.quadTo(centerX + 130, 260, centerX + 70, 260);
-    m_treePath.quadTo(centerX + 180, 420, centerX, 420);
-    m_treePath.quadTo(centerX - 180, 420, centerX - 70, 260);
-    m_treePath.quadTo(centerX - 130, 260, centerX - 40, 130);
-    m_treePath.quadTo(centerX - 80, 130, centerX, 10);
-
-    // Add trunk
-    m_treePath.addRect(centerX - 20, 420, 40, 50);
-  }
+void TreeWidget::refreshTreePixmap() {
+  m_cachedDpr = devicePixelRatioF();
+  m_treePixmap = TreeRenderer::renderToPixmap(m_treeModel, TREE_WIDTH,
+                                              TREE_HEIGHT, m_cachedDpr);
 }
 
 void TreeWidget::updateAnimations() {
@@ -266,42 +176,10 @@ void TreeWidget::paintEvent(QPaintEvent *) {
 }
 
 void TreeWidget::drawTree(QPainter &painter) {
-  QColor treeColor, strokeColor;
-
-  switch (m_treeType) {
-  case TreeType::Classic:
-    treeColor = QColor(34, 139, 34); // Forest Green
-    strokeColor = QColor(0, 100, 0);
-    break;
-  case TreeType::Snowy:
-    treeColor = QColor(200, 230, 255); // Light Blue-ish White
-    strokeColor = QColor(150, 200, 255);
-    break;
-  case TreeType::Dark:
-    treeColor = QColor(20, 40, 20); // Deep Dark Green
-    strokeColor = QColor(0, 20, 0);
-    break;
-  case TreeType::Procedural:
-    treeColor = QColor(0, 80, 0); // Natural Green for procedural
-    strokeColor = QColor(0, 40, 0);
-    break;
+  if (m_treePixmap.isNull() || !qFuzzyCompare(m_cachedDpr, devicePixelRatioF())) {
+    refreshTreePixmap();
   }
-
-  painter.save();
-
-  QPen pen(strokeColor, 3);
-  painter.setPen(pen);
-  painter.setBrush(treeColor);
-  painter.drawPath(m_treePath);
-
-  // Add some "shading" details for Dark mode
-  if (m_treeType == TreeType::Dark) {
-    painter.setOpacity(0.3);
-    painter.setBrush(Qt::black);
-    painter.drawPath(m_treePath.translated(5, 5));
-  }
-
-  painter.restore();
+  painter.drawPixmap(0, 0, m_treePixmap);
 }
 
 void TreeWidget::drawOrnaments(QPainter &painter) {
@@ -507,7 +385,7 @@ QColor TreeWidget::getOrnamentColor(OrnamentType type) const {
 
 void TreeWidget::setTreeType(TreeType type) {
   m_treeType = type;
-  setupTreePath();
+  rebuildTree();
   update();
 }
 
@@ -713,13 +591,16 @@ void TreeWidget::contextMenuEvent(QContextMenuEvent *event) {
   QActionGroup *treeGroup = new QActionGroup(treeMenu);
   treeGroup->setExclusive(true);
 
-  const QVector<QPair<QString, TreeType>> treeOptions = {
-      {"Klasik", TreeType::Classic},
-      {"Karlı", TreeType::Snowy},
-      {"Koyu", TreeType::Dark},
-      {"Prosedürel", TreeType::Procedural},
+  const QVector<QPair<QString, TreeType>> presetTreeOptions = {
+      {"Klasik Köknar", TreeType::Classic},
+      {"Karlı Çam", TreeType::Snowy},
+      {"Mavi Ladin", TreeType::BlueSpruce},
+      {"Gece Çamı", TreeType::Dark},
+      {"Altın Selvi", TreeType::GoldenCypress},
+      {"Buzul Ladini", TreeType::Frosted},
+      {"Kızıl Sedir", TreeType::Cedar},
   };
-  for (const auto &opt : treeOptions) {
+  for (const auto &opt : presetTreeOptions) {
     QAction *act = treeMenu->addAction(opt.first);
     act->setCheckable(true);
     act->setChecked(m_treeType == opt.second);
@@ -727,6 +608,17 @@ void TreeWidget::contextMenuEvent(QContextMenuEvent *event) {
     connect(act, &QAction::triggered, this,
             [this, type = opt.second]() { setTreeType(type); });
   }
+
+  treeMenu->addSeparator();
+  QString proceduralLabel = (m_treeType == TreeType::Procedural)
+                                ? "Prosedürel (Yeniden Üret)"
+                                : "Prosedürel";
+  QAction *procAct = treeMenu->addAction(proceduralLabel);
+  procAct->setCheckable(true);
+  procAct->setChecked(m_treeType == TreeType::Procedural);
+  treeGroup->addAction(procAct);
+  connect(procAct, &QAction::triggered, this,
+          [this]() { setTreeType(TreeType::Procedural); });
 
   // Ornament type submenu with checkable selection indicator
   QMenu *ornMenu = menu.addMenu("Süs Tipi");

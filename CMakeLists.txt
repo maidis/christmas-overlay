@@ -14,6 +14,8 @@ add_executable(ChristmasOverlay
     src/main.cpp
     src/treewidget.cpp
     src/treewidget.h
+    src/treerenderer.cpp
+    src/treerenderer.h
     src/snowoverlay.cpp
     src/snowoverlay.h
     src/tree_data.h

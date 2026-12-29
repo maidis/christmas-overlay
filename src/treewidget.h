@@ -2,18 +2,18 @@
 #define TREEWIDGET_H
 
 #include "tree_data.h"
+#include "treerenderer.h"
 #include <QCloseEvent>
 #include <QColor>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainterPath>
+#include <QPixmap>
 #include <QPointF>
 #include <QRectF>
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
-
-enum class TreeType { Classic, Snowy, Dark, Procedural };
 
 enum class OrnamentType { Red, Gold, Blue, Silver, Purple, Star, Message };
 
@@ -57,7 +57,8 @@ private slots:
   void setOrnamentType(OrnamentType type);
 
 private:
-  void setupTreePath();
+  void rebuildTree();
+  void refreshTreePixmap();
   void setGiftPlacementMode(bool enabled);
   int hitTestOrnament(const QPointF &pos) const;
   int hitTestGift(const QPointF &pos) const;
@@ -80,6 +81,9 @@ private:
   GiftSize m_nextGiftSize = GiftSize::Medium;
   bool m_giftPlacementMode = false;
 
+  TreeModel m_treeModel;
+  QPixmap m_treePixmap;
+  qreal m_cachedDpr = 0.0;
   QPainterPath m_treePath;
   QVector<Ornament> m_ornaments;
   QVector<Gift> m_gifts;
