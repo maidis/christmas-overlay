@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="24" fill="#102542"/>
+  <!-- Snowflakes -->
+  <circle cx="24" cy="26" r="3" fill="#ffffff" opacity="0.75"/>
+  <circle cx="104" cy="34" r="2.5" fill="#ffffff" opacity="0.7"/>
+  <circle cx="18" cy="72" r="2" fill="#ffffff" opacity="0.6"/>
+  <circle cx="110" cy="78" r="3" fill="#ffffff" opacity="0.75"/>
+  <!-- Trunk -->
+  <rect x="56" y="96" width="16" height="18" rx="2" fill="#6b3e26"/>
+  <!-- Tree tiers -->
+  <polygon points="64,22 38,56 49,56 28,82 42,82 22,102 106,102 86,82 100,82 79,56 90,56" fill="#228b22" stroke="#0f5c0f" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Star -->
+  <polygon points="64,10 67.5,18 76,18.8 69.5,24.2 71.5,32.5 64,28 56.5,32.5 58.5,24.2 52,18.8 60.5,18" fill="#ffd700" stroke="#ffa500" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Ornaments -->
+  <circle cx="56" cy="52" r="4.5" fill="#dc143c"/>
+  <circle cx="74" cy="64" r="4.5" fill="#1e90ff"/>
+  <circle cx="50" cy="76" r="4.5" fill="#ffd700"/>
+  <circle cx="78" cy="88" r="4.5" fill="#dc143c"/>
+  <circle cx="42" cy="92" r="4.5" fill="#9370db"/>
+  <circle cx="64" cy="86" r="4.5" fill="#ffd700"/>
+</svg>

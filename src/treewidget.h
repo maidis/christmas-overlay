@@ -2,34 +2,26 @@
 #define TREEWIDGET_H
 
 #include "tree_data.h"
+#include <QCloseEvent>
 #include <QColor>
-#include <QMenu>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainterPath>
 #include <QPointF>
+#include <QRectF>
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
 
 enum class TreeType { Classic, Snowy, Dark, Procedural };
 
-enum class OrnamentType {
-  Red,
-  Gold,
-  Blue,
-  Silver,
-  Purple,
-  Star,
-  Message,
-  Gift
-};
+enum class OrnamentType { Red, Gold, Blue, Silver, Purple, Star, Message };
 
 struct Ornament {
   QPointF pos;
   OrnamentType type;
   float scale = 1.0f;
   float pulsePhase = 0.0f;
-  bool isDragging = false;
   QString text;               // For Message type
   QVector<QColor> charColors; // Random colors for each cardboard piece
 };
@@ -45,12 +37,18 @@ public:
     m_backSnow = back;
     m_frontSnow = front;
   }
+  void syncSnowLayers();
+
+public slots:
+  void raiseFrontSnow();
 
 protected:
   void paintEvent(QPaintEvent *event) override;
   void mousePressEvent(QMouseEvent *event) override;
   void mouseMoveEvent(QMouseEvent *event) override;
   void mouseReleaseEvent(QMouseEvent *event) override;
+  void keyPressEvent(QKeyEvent *event) override;
+  void closeEvent(QCloseEvent *event) override;
   void contextMenuEvent(QContextMenuEvent *event) override;
 
 private slots:
@@ -60,7 +58,12 @@ private slots:
 
 private:
   void setupTreePath();
-  void updateMask();
+  void setGiftPlacementMode(bool enabled);
+  int hitTestOrnament(const QPointF &pos) const;
+  int hitTestGift(const QPointF &pos) const;
+  QRectF messageBoundingRect(const Ornament &orn) const;
+  static float giftSizePx(GiftSize size);
+
   void drawTree(QPainter &painter);
   void drawOrnaments(QPainter &painter);
   void drawOrnament(QPainter &painter, const Ornament &orn);
@@ -85,7 +88,8 @@ private:
   SnowOverlay *m_frontSnow = nullptr;
 
   // Drag and Drop
-  int m_draggedIndex = -1;
+  int m_draggedOrnamentIndex = -1;
+  int m_draggedGiftIndex = -1;
   QPointF m_dragOffset;
 
   // Window Drag & Add Ornament Logic
@@ -95,8 +99,9 @@ private:
   QPoint m_windowDragStartPos;
 
   // Constants
-  const int TREE_WIDTH = 400;
-  const int TREE_HEIGHT = 500;
+  static constexpr int TREE_WIDTH = 400;
+  static constexpr int TREE_HEIGHT = 500;
+  static constexpr float FLOOR_Y = 450.0f;
 };
 
 #endif // TREEWIDGET_H

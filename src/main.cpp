@@ -2,34 +2,33 @@
 #include "treewidget.h"
 #include <QApplication>
 #include <QScreen>
+#include <QTimer>
 
 int main(int argc, char *argv[]) {
   QApplication a(argc, argv);
 
-  TreeWidget *tree = new TreeWidget();
-  SnowOverlay *backSnow = new SnowOverlay(false);
-  SnowOverlay *frontSnow = new SnowOverlay(true);
+  TreeWidget tree;
+  SnowOverlay backSnow(false);
+  SnowOverlay frontSnow(true);
 
-  tree->setSnowLayers(backSnow, frontSnow);
+  tree.setSnowLayers(&backSnow, &frontSnow);
 
-  QScreen *screen = QApplication::primaryScreen();
-  QRect screenGeometry = screen->availableGeometry();
+  if (QScreen *screen = QApplication::primaryScreen()) {
+    QRect screenGeometry = screen->availableGeometry();
+    int x = screenGeometry.left() + (screenGeometry.width() - tree.width()) / 2;
+    int y =
+        screenGeometry.top() + (screenGeometry.height() - tree.height()) / 2;
+    tree.move(x, y);
+  }
 
-  // Exact center
-  int x = screenGeometry.left() + (screenGeometry.width() - 400) / 2;
-  int y = screenGeometry.top() + (screenGeometry.height() - 500) / 2;
+  tree.syncSnowLayers();
 
-  tree->move(x, y);
-  backSnow->move(x, 0);  // Start at top, align horizontally
-  frontSnow->move(x, 0); // Start at top, align horizontally
+  backSnow.show();
+  tree.show();
+  frontSnow.show();
 
-  backSnow->show();
-  tree->show();
-  frontSnow->show();
-
-  // Enforce front snow on top of the tree with a small delay to handle macOS
-  // window manager
-  QTimer::singleShot(100, [frontSnow]() { frontSnow->raise(); });
+  // Enforce front snow on top of the tree after the window manager maps windows
+  QTimer::singleShot(100, &tree, &TreeWidget::raiseFrontSnow);
 
   return a.exec();
 }

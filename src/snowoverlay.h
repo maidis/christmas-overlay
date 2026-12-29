@@ -1,6 +1,7 @@
 #ifndef SNOWOVERLAY_H
 #define SNOWOVERLAY_H
 
+#include <QPoint>
 #include <QPointF>
 #include <QTimer>
 #include <QVector>
@@ -19,6 +20,7 @@ class SnowOverlay : public QWidget {
 public:
   explicit SnowOverlay(bool isForeground, QWidget *parent = nullptr);
   void changeSnowIntensity(int delta);
+  void syncToTree(const QPoint &treePos, int treeWidth);
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -34,6 +36,8 @@ private:
   int m_screenHeight;
   QVector<Snowflake> m_snowflakes;
   QTimer *m_timer;
+
+  static constexpr int MAX_SNOWFLAKES = 1000;
 };
 
 #endif // SNOWOVERLAY_H

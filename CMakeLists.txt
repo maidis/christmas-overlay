@@ -1,17 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ChristmasOverlay LANGUAGES CXX)
+project(ChristmasOverlay VERSION 1.0.17 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
-
-# Hint for custom Qt installation (local only)
-if(NOT CMAKE_PREFIX_PATH AND EXISTS "/Users/anilozbek/Qt/6.10.1/macos")
-    list(APPEND CMAKE_PREFIX_PATH "/Users/anilozbek/Qt/6.10.1/macos")
-endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Core)
 
@@ -29,7 +24,9 @@ target_link_libraries(ChristmasOverlay PRIVATE Qt6::Widgets Qt6::Core)
 if(APPLE)
     set_target_properties(ChristmasOverlay PROPERTIES
         MACOSX_BUNDLE TRUE
-        MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.christmasoverlay"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.maidis.christmasoverlay"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         OUTPUT_NAME "ChristmasOverlay"
     )
 endif()
@@ -39,3 +36,9 @@ install(TARGETS ChristmasOverlay
     BUNDLE DESTINATION .
     RUNTIME DESTINATION bin
 )
+
+if(UNIX AND NOT APPLE)
+    install(FILES assets/ChristmasOverlay.svg
+        DESTINATION share/icons/hicolor/scalable/apps
+    )
+endif()

@@ -9,8 +9,6 @@ jobs:
   build:
     name: Build ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -60,67 +58,77 @@ jobs:
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
-          # Use dynamic find to locate the exe (handles different VS versions)
           $exe = Get-ChildItem -Path build -Filter ChristmasOverlay.exe -Recurse | Select-Object -First 1
           $buildDir = $exe.DirectoryName
-          cd $buildDir
-          windeployqt --no-compiler-runtime --qmldir ../../ ChristmasOverlay.exe
-          Compress-Archive -Path * -DestinationPath ../../ChristmasOverlay-Windows.zip
+          Push-Location $buildDir
+          windeployqt --no-compiler-runtime ChristmasOverlay.exe
+          Compress-Archive -Path * -DestinationPath "$env:GITHUB_WORKSPACE/ChristmasOverlay-Windows.zip" -Force
+          Pop-Location
 
       - name: Package (macOS)
         if: matrix.os == 'macos-latest'
         run: |
           # 1. Deploy dependencies (links libraries into bundle)
           macdeployqt build/ChristmasOverlay.app
-          
-          # 2. Ad-hoc sign the bundle AFTER macdeployqt (very important)
-          # macdeployqt can break existing signatures
+
+          # 2. Ad-hoc sign the bundle AFTER macdeployqt (macdeployqt can invalidate signatures)
           codesign --force --deep --sign - build/ChristmasOverlay.app
-          
-          # 3. Create DMG manually to avoid macdeployqt messing up the signature
+
+          # 3. Create DMG manually to preserve the ad-hoc signature
           hdiutil create -volname "Christmas Overlay" -srcfolder build/ChristmasOverlay.app -ov -format UDZO ChristmasOverlay-macOS.dmg
 
       - name: Package (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          # Install linuxdeploy and the Qt plugin
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
           chmod +x linuxdeploy*.AppImage
-          
-          # Install to AppDir (must include usr/ for AppImage standards)
+
+          # Install binary and SVG icon to AppDir
           cmake --install build --prefix AppDir/usr
-          
-          # Create a minimal desktop file (required by linuxdeploy)
+
+          # Create desktop entry for linuxdeploy
           mkdir -p AppDir/usr/share/applications
-          echo "[Desktop Entry]" > AppDir/usr/share/applications/ChristmasOverlay.desktop
-          echo "Type=Application" >> AppDir/usr/share/applications/ChristmasOverlay.desktop
-          echo "Name=ChristmasOverlay" >> AppDir/usr/share/applications/ChristmasOverlay.desktop
-          echo "Exec=ChristmasOverlay" >> AppDir/usr/share/applications/ChristmasOverlay.desktop
-          echo "Icon=ChristmasOverlay" >> AppDir/usr/share/applications/ChristmasOverlay.desktop
-          echo "Categories=Game;" >> AppDir/usr/share/applications/ChristmasOverlay.desktop
-          
-          # Use a Dummy icon (required by linuxdeploy)
-          mkdir -p AppDir/usr/share/icons/hicolor/scalable/apps
-          touch AppDir/usr/share/icons/hicolor/scalable/apps/ChristmasOverlay.svg
-          
-          # Create AppImage
-          # Point to the executable explicitly and set QMAKE/EXTRA_QT_PLUGINS
+          cat <<'EOF' > AppDir/usr/share/applications/ChristmasOverlay.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=ChristmasOverlay
+          Exec=ChristmasOverlay
+          Icon=ChristmasOverlay
+          Categories=Game;
+          EOF
+
           export QMAKE=$(which qmake6 || which qmake)
-          export VERSION=1.0.16
+          export VERSION="${GITHUB_REF_NAME#v}"
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
             --executable AppDir/usr/bin/ChristmasOverlay
-          
-          # Move ONLY the generated AppImage (avoid the linuxdeploy tool)
+
           mv ChristmasOverlay*.AppImage ChristmasOverlay-Linux.AppImage
 
-      - name: Diagnostic LS
-        run: ls -R
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
+      - name: Upload Release Artifact
+        uses: actions/upload-artifact@v4
         with:
-          files: ${{ matrix.artifact_name }}
+          name: release-${{ matrix.platform }}
+          path: ${{ matrix.artifact_name }}
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
