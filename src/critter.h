@@ -60,6 +60,8 @@ public:
   static void draw(QPainter &painter, const Critter &critter);
   static void drawHearts(QPainter &painter,
                          const QVector<HeartParticle> &hearts);
+  static void drawGift(QPainter &painter, const Gift &gift);
+  static float giftSizePx(GiftSize size);
 };
 
 #endif // CRITTER_H

@@ -1,4 +1,5 @@
 #include "treewidget.h"
+#include "critteroverlay.h"
 #include "snowoverlay.h"
 #include "tree_data.h"
 #include <QActionGroup>
@@ -376,10 +377,23 @@ void TreeWidget::resetTree() {
   }
   applySnowSettings();
 
+  if (m_critterOverlay) {
+    m_critterOverlay->clearCritter();
+  }
   rebuildTree();
   saveState();
   update();
   raiseFrontSnow();
+}
+
+void TreeWidget::setCritterOverlay(CritterOverlay *overlay) {
+  m_critterOverlay = overlay;
+  if (m_critterOverlay) {
+    connect(m_critterOverlay, &CritterOverlay::critterClicked, this, [this]() {
+      petCritter();
+      raiseFrontSnow();
+    });
+  }
 }
 
 void TreeWidget::confirmAndResetTree() {
@@ -426,10 +440,14 @@ void TreeWidget::applySnowSettings() {
     m_frontSnow->setActive(m_snowEnabled && m_frontSnowEnabled);
   }
   syncSnowLayers();
+  syncCritterOverlay();
   raiseFrontSnow();
 }
 
 void TreeWidget::raiseFrontSnow() {
+  if (m_critterOverlay && m_critterOverlay->isVisible()) {
+    m_critterOverlay->raise();
+  }
   if (m_frontSnow && m_snowEnabled && m_frontSnowEnabled) {
     m_frontSnow->raise();
   }
@@ -445,15 +463,7 @@ void TreeWidget::setGiftPlacementMode(bool enabled) {
 }
 
 float TreeWidget::giftSizePx(GiftSize size) {
-  switch (size) {
-  case GiftSize::Small:
-    return 20.0f;
-  case GiftSize::Medium:
-    return 28.0f;
-  case GiftSize::Large:
-    return 38.0f;
-  }
-  return 28.0f;
+  return CritterRenderer::giftSizePx(size);
 }
 
 QRectF TreeWidget::messageBoundingRect(const Ornament &orn) const {
@@ -683,6 +693,36 @@ bool TreeWidget::updateGiftPhysics(float dtSec) {
   return anyMoved;
 }
 
+void TreeWidget::critterBoundsLocal(float &leftOut, float &rightOut) const {
+  if (m_snowEnabled && m_fullScreenSnow) {
+    QPoint center = pos() + QPoint(width() / 2, height() / 2);
+    QScreen *screen = QGuiApplication::screenAt(center);
+    if (!screen) {
+      screen = QApplication::primaryScreen();
+    }
+    if (screen) {
+      QRect geom = screen->geometry();
+      leftOut = static_cast<float>(geom.left() - pos().x()) - 62.0f;
+      rightOut = static_cast<float>(geom.right() - pos().x()) + 62.0f;
+      return;
+    }
+  }
+  leftOut = -58.0f;
+  rightOut = static_cast<float>(TREE_WIDTH) + 58.0f;
+}
+
+void TreeWidget::syncCritterOverlay() {
+  if (!m_critterOverlay) {
+    return;
+  }
+  bool wasVisible = m_critterOverlay->isVisible();
+  m_critterOverlay->syncState(pos(), width(), m_critter,
+                              m_snowEnabled && m_fullScreenSnow);
+  if (!wasVisible && m_critterOverlay->isVisible()) {
+    raiseFrontSnow();
+  }
+}
+
 void TreeWidget::scheduleNextCritter(bool firstVisit) {
   auto *rng = QRandomGenerator::global();
   if (firstVisit) {
@@ -719,16 +759,25 @@ void TreeWidget::spawnRandomCritter() {
   m_critter.targetGiftId = targetGift.id;
   m_critter.state = CritterState::Approaching;
 
-  bool enterFromLeft = (targetGift.pos.x() < TREE_WIDTH * 0.5f);
-  if (rng->bounded(100) < 35) {
-    enterFromLeft = !enterFromLeft;
+  bool enterFromLeft = false;
+  if (m_snowEnabled && m_fullScreenSnow) {
+    enterFromLeft = (rng->bounded(2) == 0);
+  } else {
+    enterFromLeft = (targetGift.pos.x() < TREE_WIDTH * 0.5f);
+    if (rng->bounded(100) < 35) {
+      enterFromLeft = !enterFromLeft;
+    }
   }
 
+  float leftBound = 0.0f;
+  float rightBound = 0.0f;
+  critterBoundsLocal(leftBound, rightBound);
+
   m_critter.facing = enterFromLeft ? 1 : -1;
-  float startX =
-      enterFromLeft ? -58.0f : static_cast<float>(TREE_WIDTH) + 58.0f;
+  float startX = enterFromLeft ? leftBound : rightBound;
   m_critter.pos = QPointF(startX, FLOOR_Y);
   m_critter.walkPhase = 0.0f;
+  syncCritterOverlay();
 }
 
 void TreeWidget::petCritter() {
@@ -740,12 +789,13 @@ void TreeWidget::petCritter() {
   if (m_critter.hasCarriedGift) {
     Gift rescued = m_critter.carriedGift;
     float half = giftSizePx(rescued.size) * 0.5f;
-    float dropX = std::clamp(static_cast<float>(m_critter.pos.x()),
-                             half + 20.0f,
+    float cx = static_cast<float>(m_critter.pos.x());
+    float dropX = std::clamp(cx, half + 20.0f,
                              static_cast<float>(TREE_WIDTH) - half - 20.0f);
-    rescued.pos = QPointF(dropX, FLOOR_Y - half - 18.0f);
-    rescued.vx = 0.0f;
-    rescued.vy = -40.0f; // Cute little hop-release!
+    bool outsideTree = (cx < 0.0f || cx > static_cast<float>(TREE_WIDTH));
+    rescued.pos = QPointF(dropX, FLOOR_Y - half - (outsideTree ? 28.0f : 18.0f));
+    rescued.vx = outsideTree ? ((cx > TREE_WIDTH) ? -85.0f : 85.0f) : 0.0f;
+    rescued.vy = outsideTree ? -145.0f : -45.0f;
     rescued.angularVel = 0.0f;
     rescued.resting = false;
     m_gifts.append(rescued);
@@ -757,6 +807,7 @@ void TreeWidget::petCritter() {
   m_critter.state = CritterState::Petted;
   m_critter.stateTimerMs = 1750.0f;
   m_critter.spawnHearts(5);
+  syncCritterOverlay();
 
   if (rescuedGift) {
     saveState();
@@ -775,12 +826,28 @@ bool TreeWidget::updateCritter(float dtMs) {
         return true;
       }
     }
+    syncCritterOverlay();
     return !m_critter.hearts.isEmpty();
   }
 
+  float leftBound = 0.0f;
+  float rightBound = 0.0f;
+  critterBoundsLocal(leftBound, rightBound);
+
+  auto isOutsideTree = [&]() {
+    float x = static_cast<float>(m_critter.pos.x());
+    return (x < -10.0f || x > static_cast<float>(TREE_WIDTH) + 10.0f);
+  };
+
+  auto nearestExitFacing = [&]() {
+    float distLeft = static_cast<float>(m_critter.pos.x()) - leftBound;
+    float distRight = rightBound - static_cast<float>(m_critter.pos.x());
+    return (distLeft <= distRight) ? -1 : 1;
+  };
+
   auto finishOffscreen = [&]() {
-    if (m_critter.pos.x() < -68.0f ||
-        m_critter.pos.x() > static_cast<float>(TREE_WIDTH) + 68.0f) {
+    if (m_critter.pos.x() < leftBound - 10.0f ||
+        m_critter.pos.x() > rightBound + 10.0f) {
       bool escapedWithGift = m_critter.hasCarriedGift;
       m_critter.hasCarriedGift = false;
       m_critter.state = CritterState::Inactive;
@@ -799,16 +866,18 @@ bool TreeWidget::updateCritter(float dtMs) {
     int idx = findGiftIndexById(m_critter.targetGiftId);
     if (idx == -1) {
       m_critter.state = CritterState::LeavingHappy;
-      m_critter.facing = (m_critter.pos.x() < TREE_WIDTH * 0.5f) ? -1 : 1;
+      m_critter.facing = nearestExitFacing();
       break;
     }
 
     const Gift &target = m_gifts[idx];
     float dx = static_cast<float>(target.pos.x() - m_critter.pos.x());
     m_critter.facing = (dx >= 0.0f) ? 1 : -1;
-    float stopX = static_cast<float>(target.pos.x()) - m_critter.facing * 18.0f;
+    float stopX = static_cast<float>(target.pos.x()) - m_critter.facing * 20.0f;
     float dist = stopX - static_cast<float>(m_critter.pos.x());
-    float speed = (m_critter.species == CritterSpecies::Squirrel) ? 2.25f : 1.85f;
+    float speed = isOutsideTree()
+                      ? ((m_critter.species == CritterSpecies::Squirrel) ? 3.6f : 3.2f)
+                      : ((m_critter.species == CritterSpecies::Squirrel) ? 2.25f : 1.85f);
 
     if (std::abs(dist) <= speed + 2.0f) {
       m_critter.pos.setX(stopX);
@@ -816,7 +885,7 @@ bool TreeWidget::updateCritter(float dtMs) {
       m_critter.stateTimerMs = 480.0f;
     } else {
       m_critter.pos.rx() += (dist > 0.0f ? speed : -speed);
-      m_critter.walkPhase += 0.28f;
+      m_critter.walkPhase += isOutsideTree() ? 0.36f : 0.28f;
     }
     break;
   }
@@ -825,7 +894,7 @@ bool TreeWidget::updateCritter(float dtMs) {
     int idx = findGiftIndexById(m_critter.targetGiftId);
     if (idx == -1 || idx == m_draggedGiftIndex) {
       m_critter.state = CritterState::LeavingHappy;
-      m_critter.facing = (m_critter.pos.x() < TREE_WIDTH * 0.5f) ? -1 : 1;
+      m_critter.facing = nearestExitFacing();
       break;
     }
 
@@ -836,11 +905,11 @@ bool TreeWidget::updateCritter(float dtMs) {
       m_critter.hasCarriedGift = true;
       m_gifts.removeAt(idx);
       wakeAllGifts(); // Any gifts stacked on top of the stolen one tumble down!
+      update();
 
       // Pick an exit direction with enough runway (~150px+) so user can catch it
-      float distLeft = static_cast<float>(m_critter.pos.x()) + 45.0f;
-      float distRight =
-          static_cast<float>(TREE_WIDTH) - static_cast<float>(m_critter.pos.x()) + 45.0f;
+      float distLeft = static_cast<float>(m_critter.pos.x()) - leftBound;
+      float distRight = rightBound - static_cast<float>(m_critter.pos.x());
       if (distLeft >= 150.0f && distLeft <= distRight) {
         m_critter.facing = -1;
       } else if (distRight >= 150.0f && distRight < distLeft) {
@@ -857,9 +926,11 @@ bool TreeWidget::updateCritter(float dtMs) {
   }
 
   case CritterState::CarryingAway: {
-    float speed = (m_critter.species == CritterSpecies::Squirrel) ? 2.4f : 2.0f;
+    float speed = isOutsideTree()
+                      ? ((m_critter.species == CritterSpecies::Squirrel) ? 3.0f : 2.65f)
+                      : ((m_critter.species == CritterSpecies::Squirrel) ? 2.55f : 2.15f);
     m_critter.pos.rx() += m_critter.facing * speed;
-    m_critter.walkPhase += 0.35f;
+    m_critter.walkPhase += 0.36f;
     m_critter.carriedGift.pos =
         m_critter.carriedGiftAnchor(giftSizePx(m_critter.carriedGift.size));
     m_critter.carriedGift.rotation = std::sin(m_critter.walkPhase) * 9.0f;
@@ -876,15 +947,17 @@ bool TreeWidget::updateCritter(float dtMs) {
     }
     if (m_critter.stateTimerMs <= 0.0f) {
       m_critter.state = CritterState::LeavingHappy;
-      m_critter.facing = (m_critter.pos.x() < TREE_WIDTH * 0.5f) ? -1 : 1;
+      m_critter.facing = nearestExitFacing();
     }
     break;
   }
 
   case CritterState::LeavingHappy: {
-    float speed = (m_critter.species == CritterSpecies::Squirrel) ? 2.3f : 1.95f;
+    float speed = isOutsideTree()
+                      ? ((m_critter.species == CritterSpecies::Squirrel) ? 3.5f : 3.1f)
+                      : ((m_critter.species == CritterSpecies::Squirrel) ? 2.35f : 2.0f);
     m_critter.pos.rx() += m_critter.facing * speed;
-    m_critter.walkPhase += 0.28f;
+    m_critter.walkPhase += isOutsideTree() ? 0.34f : 0.28f;
     finishOffscreen();
     break;
   }
@@ -893,7 +966,8 @@ bool TreeWidget::updateCritter(float dtMs) {
     break;
   }
 
-  return true;
+  syncCritterOverlay();
+  return !m_critterOverlay;
 }
 
 void TreeWidget::rebuildTree(std::optional<uint32_t> customSeed) {
@@ -952,14 +1026,16 @@ void TreeWidget::paintEvent(QPaintEvent *) {
     drawGift(painter, gift);
   }
 
-  // Draw mischievous winter critter & any carried gift
-  if (m_critter.isActive()) {
-    CritterRenderer::draw(painter, m_critter);
-    if (m_critter.hasCarriedGift) {
-      drawGift(painter, m_critter.carriedGift);
+  // Draw mischievous winter critter inline only if no CritterOverlay is attached
+  if (!m_critterOverlay) {
+    if (m_critter.isActive()) {
+      CritterRenderer::draw(painter, m_critter);
+      if (m_critter.hasCarriedGift) {
+        drawGift(painter, m_critter.carriedGift);
+      }
     }
+    CritterRenderer::drawHearts(painter, m_critter.hearts);
   }
-  CritterRenderer::drawHearts(painter, m_critter.hearts);
 }
 
 void TreeWidget::drawTree(QPainter &painter) {
@@ -1020,36 +1096,7 @@ void TreeWidget::drawOrnament(QPainter &painter, const Ornament &orn) {
 }
 
 void TreeWidget::drawGift(QPainter &painter, const Gift &gift) {
-  painter.save();
-  painter.setRenderHint(QPainter::Antialiasing);
-  painter.translate(gift.pos);
-  painter.rotate(gift.rotation);
-
-  float s = giftSizePx(gift.size);
-  QRectF rect(-s / 2, -s / 2, s, s);
-
-  QColor base = getGiftColor(gift.color);
-  painter.setBrush(base);
-  painter.setPen(QPen(base.darker(), 1));
-  painter.drawRect(rect);
-
-  // Ribbon
-  painter.setBrush(QColor(255, 255, 255, 210));
-  painter.setPen(Qt::NoPen);
-  painter.drawRect(QRectF(-s / 6, -s / 2, s / 3, s));
-  painter.drawRect(QRectF(-s / 2, -s / 6, s, s / 3));
-
-  // Small festive bow loops on top
-  painter.setPen(QPen(QColor(255, 255, 255, 225), 1.6));
-  painter.setBrush(QColor(255, 255, 255, 165));
-  float bowW = s * 0.22f;
-  float bowH = s * 0.14f;
-  painter.drawEllipse(QPointF(-bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
-                      bowH);
-  painter.drawEllipse(QPointF(bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
-                      bowH);
-
-  painter.restore();
+  CritterRenderer::drawGift(painter, gift);
 }
 
 void TreeWidget::drawStar(QPainter &painter, const QPointF &pos, float scale) {
@@ -1273,6 +1320,7 @@ void TreeWidget::mouseMoveEvent(QMouseEvent *event) {
     QPoint newPos = event->globalPosition().toPoint() - m_windowDragStartPos;
     move(newPos);
     syncSnowLayers();
+    syncCritterOverlay();
   } else if (!m_giftPlacementMode) {
     if (m_critter.isCatchable() &&
         m_critter.hitRect().contains(event->position())) {
@@ -1391,6 +1439,9 @@ void TreeWidget::keyPressEvent(QKeyEvent *event) {
 
 void TreeWidget::closeEvent(QCloseEvent *event) {
   saveState();
+  if (m_critterOverlay) {
+    m_critterOverlay->close();
+  }
   if (m_backSnow) {
     m_backSnow->close();
   }

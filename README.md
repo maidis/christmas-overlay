@@ -13,7 +13,7 @@ A lightweight, interactive Christmas tree desktop overlay built with C++17 and Q
 - **8 Conifer Varieties**: Switch between 7 layered styles (*Klasik Köknar*, *Karlı Çam*, *Mavi Ladin*, *Gece Çamı*, *Altın Selvi*, *Buzul Ladini*, *Kızıl Sedir*) or generate natural procedural conifers.
 - **Interactive Decoration**: Place glowing ornaments, stars, hanging cardboard text messages, and stackable gift boxes with 2D gravity and tipping physics, and drag any item to rearrange.
 - **Customizable Snow**: Toggle snow on or off, enable or disable foreground snow in front of the tree, expand snow across the full screen, toggle wind, and adjust intensity.
-- **Mischievous Critters**: A squirrel, fox, cat, or raccoon occasionally sneaks in to steal a gift box. Click to pet them and rescue your gift (toggleable in the menu).
+- **Mischievous Critters**: A squirrel, fox, cat, or raccoon occasionally sneaks in (from the far screen edge when full-screen snow is enabled) to steal a gift box. Click to pet them and rescue your gift (toggleable in the menu).
 - **Auto-Save and Reset**: Your tree, decorations, gifts, snow intensity, and screen position are restored automatically on launch, with a confirmation-guarded reset option.
 
 ## Installation

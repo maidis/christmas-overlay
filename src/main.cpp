@@ -1,3 +1,4 @@
+#include "critteroverlay.h"
 #include "snowoverlay.h"
 #include "treewidget.h"
 #include <QApplication>
@@ -12,8 +13,10 @@ int main(int argc, char *argv[]) {
   TreeWidget tree;
   SnowOverlay backSnow(false);
   SnowOverlay frontSnow(true);
+  CritterOverlay critterOverlay;
 
   tree.setSnowLayers(&backSnow, &frontSnow);
+  tree.setCritterOverlay(&critterOverlay);
 
   bool restoredPos = tree.loadState();
   if (!restoredPos) {

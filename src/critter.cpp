@@ -667,3 +667,60 @@ void CritterRenderer::drawHearts(QPainter &painter,
   }
   painter.restore();
 }
+
+float CritterRenderer::giftSizePx(GiftSize size) {
+  switch (size) {
+  case GiftSize::Small:
+    return 20.0f;
+  case GiftSize::Medium:
+    return 28.0f;
+  case GiftSize::Large:
+    return 38.0f;
+  }
+  return 28.0f;
+}
+
+void CritterRenderer::drawGift(QPainter &painter, const Gift &gift) {
+  painter.save();
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  painter.translate(gift.pos);
+  painter.rotate(gift.rotation);
+
+  float s = giftSizePx(gift.size);
+  QRectF rect(-s / 2, -s / 2, s, s);
+
+  QColor base;
+  switch (gift.color) {
+  case GiftColor::Red:
+    base = QColor(220, 20, 60);
+    break;
+  case GiftColor::Blue:
+    base = QColor(30, 144, 255);
+    break;
+  case GiftColor::Gold:
+    base = QColor(255, 215, 0);
+    break;
+  }
+
+  painter.setBrush(base);
+  painter.setPen(QPen(base.darker(), 1));
+  painter.drawRect(rect);
+
+  // Ribbon
+  painter.setBrush(QColor(255, 255, 255, 210));
+  painter.setPen(Qt::NoPen);
+  painter.drawRect(QRectF(-s / 6, -s / 2, s / 3, s));
+  painter.drawRect(QRectF(-s / 2, -s / 6, s, s / 3));
+
+  // Small festive bow loops on top
+  painter.setPen(QPen(QColor(255, 255, 255, 225), 1.6));
+  painter.setBrush(QColor(255, 255, 255, 165));
+  float bowW = s * 0.22f;
+  float bowH = s * 0.14f;
+  painter.drawEllipse(QPointF(-bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
+                      bowH);
+  painter.drawEllipse(QPointF(bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
+                      bowH);
+
+  painter.restore();
+}

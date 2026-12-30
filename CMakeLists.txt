@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ChristmasOverlay VERSION 1.0.20 LANGUAGES CXX)
+project(ChristmasOverlay VERSION 1.0.21 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,8 @@ add_executable(ChristmasOverlay
     src/treerenderer.h
     src/critter.cpp
     src/critter.h
+    src/critteroverlay.cpp
+    src/critteroverlay.h
     src/snowoverlay.cpp
     src/snowoverlay.h
     src/tree_data.h

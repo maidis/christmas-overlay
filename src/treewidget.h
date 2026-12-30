@@ -31,6 +31,7 @@ struct Ornament {
 };
 
 class SnowOverlay;
+class CritterOverlay;
 
 class TreeWidget : public QWidget {
   Q_OBJECT
@@ -41,6 +42,7 @@ public:
     m_backSnow = back;
     m_frontSnow = front;
   }
+  void setCritterOverlay(CritterOverlay *overlay);
   void syncSnowLayers();
   void applySnowSettings();
   bool loadState();
@@ -76,6 +78,8 @@ private:
   bool hasLandedGift() const;
   void wakeAllGifts();
   bool updateGiftPhysics(float dtSec);
+  void critterBoundsLocal(float &leftOut, float &rightOut) const;
+  void syncCritterOverlay();
   void scheduleNextCritter(bool firstVisit = false);
   void spawnRandomCritter();
   bool updateCritter(float dtMs);
@@ -118,6 +122,7 @@ private:
   QTimer *m_timer;
   SnowOverlay *m_backSnow = nullptr;
   SnowOverlay *m_frontSnow = nullptr;
+  CritterOverlay *m_critterOverlay = nullptr;
 
   // Drag and Drop
   int m_draggedOrnamentIndex = -1;
