@@ -27,14 +27,12 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  tree.syncSnowLayers();
+  tree.applySnowSettings();
 
   QObject::connect(&a, &QCoreApplication::aboutToQuit, &tree,
                    &TreeWidget::saveState);
 
-  backSnow.show();
   tree.show();
-  frontSnow.show();
 
   // Enforce front snow on top of the tree after the window manager maps windows
   QTimer::singleShot(100, &tree, &TreeWidget::raiseFrontSnow);

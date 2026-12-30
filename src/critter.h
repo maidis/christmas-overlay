@@ -48,6 +48,7 @@ struct Critter {
            state == CritterState::Petted ||
            state == CritterState::LeavingHappy;
   }
+  float scaleFactor() const;
   QRectF hitRect() const;
   QPointF carriedGiftAnchor(float giftSizePx) const;
   void spawnHearts(int count);

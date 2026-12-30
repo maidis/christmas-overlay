@@ -182,6 +182,10 @@ void TreeWidget::saveState() const {
   }
   root["currentOrnamentType"] = ornamentTypeToString(m_currentOrnamentType);
   root["crittersEnabled"] = m_crittersEnabled;
+  root["snowEnabled"] = m_snowEnabled;
+  root["frontSnowEnabled"] = m_frontSnowEnabled;
+  root["fullScreenSnow"] = m_fullScreenSnow;
+  root["windySnow"] = m_windySnow;
 
   QJsonObject posObj;
   posObj["x"] = pos().x();
@@ -189,10 +193,10 @@ void TreeWidget::saveState() const {
   root["windowPos"] = posObj;
 
   if (m_backSnow) {
-    root["backSnowCount"] = m_backSnow->snowflakeCount();
+    root["backSnowCount"] = m_backSnow->baseIntensity();
   }
   if (m_frontSnow) {
-    root["frontSnowCount"] = m_frontSnow->snowflakeCount();
+    root["frontSnowCount"] = m_frontSnow->baseIntensity();
   }
 
   QJsonArray ornamentsArr;
@@ -218,7 +222,6 @@ void TreeWidget::saveState() const {
     QJsonObject g;
     g["x"] = gift.pos.x();
     g["y"] = gift.pos.y();
-    g["targetY"] = gift.targetY;
     g["rotation"] = gift.rotation;
     g["color"] = giftColorToString(gift.color);
     g["size"] = giftSizeToString(gift.size);
@@ -230,11 +233,12 @@ void TreeWidget::saveState() const {
   // Keep an in-transit gift safe on disk until the critter actually escapes
   if (m_critter.hasCarriedGift) {
     Gift safeGift = m_critter.carriedGift;
-    safeGift.pos.setX(std::clamp(static_cast<float>(safeGift.pos.x()), 45.0f,
-                                 TREE_WIDTH - 45.0f));
-    safeGift.pos.setY(FLOOR_Y);
-    safeGift.currentY = FLOOR_Y;
-    safeGift.targetY = FLOOR_Y;
+    float half = giftSizePx(safeGift.size) * 0.5f;
+    safeGift.pos.setX(std::clamp(static_cast<float>(safeGift.pos.x()),
+                                 half + 20.0f,
+                                 static_cast<float>(TREE_WIDTH) - half - 20.0f));
+    safeGift.pos.setY(FLOOR_Y - half);
+    safeGift.rotation = 0.0f;
     appendGiftJson(safeGift);
   }
   root["gifts"] = giftsArr;
@@ -273,14 +277,18 @@ bool TreeWidget::loadState() {
   m_currentOrnamentType =
       ornamentTypeFromString(root["currentOrnamentType"].toString("Red"));
   m_crittersEnabled = root["crittersEnabled"].toBool(true);
+  m_snowEnabled = root["snowEnabled"].toBool(true);
+  m_frontSnowEnabled = root["frontSnowEnabled"].toBool(true);
+  m_fullScreenSnow = root["fullScreenSnow"].toBool(false);
+  m_windySnow = root["windySnow"].toBool(false);
 
   if (m_backSnow && root.contains("backSnowCount")) {
-    m_backSnow->setSnowflakeCount(root["backSnowCount"].toInt(
-        SnowOverlay::DEFAULT_SNOWFLAKES));
+    m_backSnow->setBaseIntensity(
+        root["backSnowCount"].toInt(SnowOverlay::DEFAULT_SNOWFLAKES));
   }
   if (m_frontSnow && root.contains("frontSnowCount")) {
-    m_frontSnow->setSnowflakeCount(root["frontSnowCount"].toInt(
-        SnowOverlay::DEFAULT_SNOWFLAKES));
+    m_frontSnow->setBaseIntensity(
+        root["frontSnowCount"].toInt(SnowOverlay::DEFAULT_SNOWFLAKES));
   }
 
   m_ornaments.clear();
@@ -316,15 +324,15 @@ bool TreeWidget::loadState() {
     QJsonObject g = val.toObject();
     Gift gift;
     gift.id = m_nextGiftId++;
-    float x = static_cast<float>(g["x"].toDouble());
-    float y = std::min(static_cast<float>(g["y"].toDouble()), FLOOR_Y);
-    gift.pos = QPointF(x, y);
-    gift.currentY = y;
-    gift.targetY =
-        static_cast<float>(g["targetY"].toDouble(static_cast<double>(FLOOR_Y)));
-    gift.rotation = static_cast<float>(g["rotation"].toDouble());
     gift.color = giftColorFromString(g["color"].toString());
     gift.size = giftSizeFromString(g["size"].toString());
+    float half = giftSizePx(gift.size) * 0.5f;
+    float x = std::clamp(static_cast<float>(g["x"].toDouble()), half + 16.0f,
+                         static_cast<float>(TREE_WIDTH) - half - 16.0f);
+    float y = std::min(static_cast<float>(g["y"].toDouble()), FLOOR_Y - half);
+    gift.pos = QPointF(x, y);
+    gift.rotation = static_cast<float>(g["rotation"].toDouble());
+    gift.resting = false; // Let physics settle cleanly on load
     m_gifts.append(gift);
   }
 
@@ -351,17 +359,22 @@ void TreeWidget::resetTree() {
   m_gifts.clear();
   m_critter = Critter{};
   m_crittersEnabled = true;
+  m_snowEnabled = true;
+  m_frontSnowEnabled = true;
+  m_fullScreenSnow = false;
+  m_windySnow = false;
   scheduleNextCritter(true);
   setGiftPlacementMode(false);
   m_treeType = TreeType::Classic;
   m_currentOrnamentType = OrnamentType::Red;
 
   if (m_backSnow) {
-    m_backSnow->setSnowflakeCount(SnowOverlay::DEFAULT_SNOWFLAKES);
+    m_backSnow->setBaseIntensity(SnowOverlay::DEFAULT_SNOWFLAKES);
   }
   if (m_frontSnow) {
-    m_frontSnow->setSnowflakeCount(SnowOverlay::DEFAULT_SNOWFLAKES);
+    m_frontSnow->setBaseIntensity(SnowOverlay::DEFAULT_SNOWFLAKES);
   }
+  applySnowSettings();
 
   rebuildTree();
   saveState();
@@ -401,8 +414,23 @@ void TreeWidget::syncSnowLayers() {
   }
 }
 
-void TreeWidget::raiseFrontSnow() {
+void TreeWidget::applySnowSettings() {
+  if (m_backSnow) {
+    m_backSnow->setFullScreen(m_fullScreenSnow);
+    m_backSnow->setWindy(m_windySnow);
+    m_backSnow->setActive(m_snowEnabled);
+  }
   if (m_frontSnow) {
+    m_frontSnow->setFullScreen(m_fullScreenSnow);
+    m_frontSnow->setWindy(m_windySnow);
+    m_frontSnow->setActive(m_snowEnabled && m_frontSnowEnabled);
+  }
+  syncSnowLayers();
+  raiseFrontSnow();
+}
+
+void TreeWidget::raiseFrontSnow() {
+  if (m_frontSnow && m_snowEnabled && m_frontSnowEnabled) {
     m_frontSnow->raise();
   }
 }
@@ -421,11 +449,11 @@ float TreeWidget::giftSizePx(GiftSize size) {
   case GiftSize::Small:
     return 20.0f;
   case GiftSize::Medium:
-    return 30.0f;
+    return 28.0f;
   case GiftSize::Large:
-    return 45.0f;
+    return 38.0f;
   }
-  return 30.0f;
+  return 28.0f;
 }
 
 QRectF TreeWidget::messageBoundingRect(const Ornament &orn) const {
@@ -482,11 +510,177 @@ bool TreeWidget::hasLandedGift() const {
     if (i == m_draggedGiftIndex) {
       continue;
     }
-    if (m_gifts[i].currentY >= m_gifts[i].targetY - 1.0f) {
+    if (m_gifts[i].resting) {
       return true;
     }
   }
   return false;
+}
+
+void TreeWidget::wakeAllGifts() {
+  for (auto &gift : m_gifts) {
+    gift.resting = false;
+  }
+}
+
+bool TreeWidget::updateGiftPhysics(float dtSec) {
+  if (m_gifts.isEmpty()) {
+    return false;
+  }
+
+  // Process gifts from bottom-most to top-most so lower supports settle first
+  QVector<int> order;
+  order.reserve(m_gifts.size());
+  for (int i = 0; i < m_gifts.size(); ++i) {
+    if (i != m_draggedGiftIndex) {
+      order.append(i);
+    }
+  }
+  std::sort(order.begin(), order.end(), [this](int a, int b) {
+    return m_gifts[a].pos.y() > m_gifts[b].pos.y();
+  });
+
+  bool anyMoved = false;
+  constexpr float kGravity = 980.0f;
+  constexpr float kMarginX = 16.0f;
+
+  for (int idx : order) {
+    Gift &gift = m_gifts[idx];
+    float half = giftSizePx(gift.size) * 0.5f;
+
+    // Verify a resting gift still has valid support underneath
+    if (gift.resting) {
+      float bottom = static_cast<float>(gift.pos.y()) + half;
+      bool supported = (bottom >= FLOOR_Y - 1.0f);
+      if (!supported) {
+        for (int j = 0; j < m_gifts.size(); ++j) {
+          if (j == idx || j == m_draggedGiftIndex) {
+            continue;
+          }
+          float otherHalf = giftSizePx(m_gifts[j].size) * 0.5f;
+          float otherTop = static_cast<float>(m_gifts[j].pos.y()) - otherHalf;
+          float dx = std::abs(static_cast<float>(gift.pos.x() - m_gifts[j].pos.x()));
+          if (std::abs(bottom - otherTop) <= 1.5f && dx <= otherHalf * 0.96f) {
+            supported = m_gifts[j].resting;
+            break;
+          }
+        }
+      }
+      if (!supported) {
+        gift.resting = false;
+      } else {
+        continue;
+      }
+    }
+
+    anyMoved = true;
+    float prevBottom = static_cast<float>(gift.pos.y()) + half;
+
+    gift.vy += kGravity * dtSec;
+    gift.pos.rx() += gift.vx * dtSec;
+    gift.pos.ry() += gift.vy * dtSec;
+    gift.rotation += gift.angularVel * dtSec;
+
+    // Keep within horizontal widget bounds
+    float minX = half + kMarginX;
+    float maxX = static_cast<float>(TREE_WIDTH) - half - kMarginX;
+    if (gift.pos.x() < minX) {
+      gift.pos.setX(minX);
+      gift.vx = std::abs(gift.vx) * 0.35f;
+    } else if (gift.pos.x() > maxX) {
+      gift.pos.setX(maxX);
+      gift.vx = -std::abs(gift.vx) * 0.35f;
+    }
+
+    // Find highest supporting surface (floor or top of another gift box)
+    float supportY = FLOOR_Y;
+    int supportIdx = -1;
+    float newBottom = static_cast<float>(gift.pos.y()) + half;
+
+    for (int j = 0; j < m_gifts.size(); ++j) {
+      if (j == idx || j == m_draggedGiftIndex) {
+        continue;
+      }
+      const Gift &other = m_gifts[j];
+      float otherHalf = giftSizePx(other.size) * 0.5f;
+      float otherTop = static_cast<float>(other.pos.y()) - otherHalf;
+      float dx = std::abs(static_cast<float>(gift.pos.x() - other.pos.x()));
+      float combinedHalf = half + otherHalf;
+
+      if (dx < combinedHalf * 0.92f && prevBottom <= otherTop + 12.0f &&
+          newBottom >= otherTop) {
+        if (otherTop < supportY) {
+          supportY = otherTop;
+          supportIdx = j;
+        }
+      }
+    }
+
+    if (newBottom >= supportY) {
+      gift.pos.setY(supportY - half);
+
+      bool tippingOff = false;
+      if (supportIdx != -1) {
+        const Gift &sup = m_gifts[supportIdx];
+        float supHalf = giftSizePx(sup.size) * 0.5f;
+        float overhang = static_cast<float>(gift.pos.x() - sup.pos.x());
+        // If center of mass hangs past the edge of the box below, tip off!
+        if (std::abs(overhang) > supHalf * 0.95f) {
+          tippingOff = true;
+          float dir = (overhang >= 0.0f) ? 1.0f : -1.0f;
+          gift.vx += dir * 240.0f * dtSec;
+          gift.angularVel += dir * 260.0f * dtSec;
+          gift.vy = std::min(gift.vy, 0.0f);
+        }
+      }
+
+      if (!tippingOff) {
+        if (gift.vy > 135.0f) {
+          gift.vy = -gift.vy * 0.18f;
+          gift.vx *= 0.65f;
+          gift.angularVel *= 0.5f;
+        } else {
+          gift.vy = 0.0f;
+          gift.vx *= 0.72f;
+          gift.angularVel *= 0.55f;
+          gift.rotation *= 0.72f;
+          if (std::abs(gift.vx) < 4.0f && std::abs(gift.angularVel) < 4.0f &&
+              std::abs(gift.rotation) < 0.6f) {
+            gift.vx = 0.0f;
+            gift.vy = 0.0f;
+            gift.angularVel = 0.0f;
+            gift.rotation = 0.0f;
+            gift.resting = (supportIdx == -1) || m_gifts[supportIdx].resting;
+          }
+        }
+      }
+    }
+
+    // Gentle same-level horizontal separation so side-by-side floor boxes don't overlap heavily
+    for (int j = 0; j < m_gifts.size(); ++j) {
+      if (j == idx || j == m_draggedGiftIndex) {
+        continue;
+      }
+      const Gift &other = m_gifts[j];
+      float otherHalf = giftSizePx(other.size) * 0.5f;
+      float dy = std::abs(static_cast<float>(gift.pos.y() - other.pos.y()));
+      float dx = static_cast<float>(gift.pos.x() - other.pos.x());
+      float combinedHalf = half + otherHalf;
+      if (dy < combinedHalf * 0.55f && std::abs(dx) < combinedHalf * 0.85f) {
+        float pushDir = (std::abs(dx) < 0.01f) ? ((idx > j) ? 1.0f : -1.0f)
+                                               : ((dx > 0.0f) ? 1.0f : -1.0f);
+        float overlap = combinedHalf * 0.85f - std::abs(dx);
+        float oldX = static_cast<float>(gift.pos.x());
+        float newX = std::clamp(oldX + pushDir * overlap * 0.35f, minX, maxX);
+        if (std::abs(newX - oldX) > 0.25f) {
+          gift.pos.setX(newX);
+          gift.resting = false;
+        }
+      }
+    }
+  }
+
+  return anyMoved;
 }
 
 void TreeWidget::scheduleNextCritter(bool firstVisit) {
@@ -499,20 +693,25 @@ void TreeWidget::scheduleNextCritter(bool firstVisit) {
 }
 
 void TreeWidget::spawnRandomCritter() {
-  QVector<int> landedIndices;
+  QVector<int> groundIndices;
+  QVector<int> anyLandedIndices;
   for (int i = 0; i < m_gifts.size(); ++i) {
-    if (i != m_draggedGiftIndex &&
-        m_gifts[i].currentY >= m_gifts[i].targetY - 1.0f) {
-      landedIndices.append(i);
+    if (i != m_draggedGiftIndex && m_gifts[i].resting) {
+      anyLandedIndices.append(i);
+      float half = giftSizePx(m_gifts[i].size) * 0.5f;
+      if (m_gifts[i].pos.y() + half >= FLOOR_Y - 4.0f) {
+        groundIndices.append(i);
+      }
     }
   }
-  if (landedIndices.isEmpty()) {
+  const auto &pool = groundIndices.isEmpty() ? anyLandedIndices : groundIndices;
+  if (pool.isEmpty()) {
     scheduleNextCritter(false);
     return;
   }
 
   auto *rng = QRandomGenerator::global();
-  int targetIdx = landedIndices[rng->bounded(landedIndices.size())];
+  int targetIdx = pool[rng->bounded(pool.size())];
   const Gift &targetGift = m_gifts[targetIdx];
 
   m_critter = Critter{};
@@ -526,8 +725,9 @@ void TreeWidget::spawnRandomCritter() {
   }
 
   m_critter.facing = enterFromLeft ? 1 : -1;
-  float startX = enterFromLeft ? -48.0f : static_cast<float>(TREE_WIDTH) + 48.0f;
-  m_critter.pos = QPointF(startX, FLOOR_Y + 3.0f);
+  float startX =
+      enterFromLeft ? -58.0f : static_cast<float>(TREE_WIDTH) + 58.0f;
+  m_critter.pos = QPointF(startX, FLOOR_Y);
   m_critter.walkPhase = 0.0f;
 }
 
@@ -539,13 +739,18 @@ void TreeWidget::petCritter() {
   bool rescuedGift = false;
   if (m_critter.hasCarriedGift) {
     Gift rescued = m_critter.carriedGift;
-    float dropX = std::clamp(static_cast<float>(m_critter.pos.x()), 45.0f,
-                             static_cast<float>(TREE_WIDTH) - 45.0f);
-    rescued.pos = QPointF(dropX, FLOOR_Y - 18.0f);
-    rescued.currentY = FLOOR_Y - 18.0f;
-    rescued.targetY = FLOOR_Y;
+    float half = giftSizePx(rescued.size) * 0.5f;
+    float dropX = std::clamp(static_cast<float>(m_critter.pos.x()),
+                             half + 20.0f,
+                             static_cast<float>(TREE_WIDTH) - half - 20.0f);
+    rescued.pos = QPointF(dropX, FLOOR_Y - half - 18.0f);
+    rescued.vx = 0.0f;
+    rescued.vy = -40.0f; // Cute little hop-release!
+    rescued.angularVel = 0.0f;
+    rescued.resting = false;
     m_gifts.append(rescued);
     m_critter.hasCarriedGift = false;
+    wakeAllGifts();
     rescuedGift = true;
   }
 
@@ -630,6 +835,7 @@ bool TreeWidget::updateCritter(float dtMs) {
       m_critter.carriedGift = m_gifts[idx];
       m_critter.hasCarriedGift = true;
       m_gifts.removeAt(idx);
+      wakeAllGifts(); // Any gifts stacked on top of the stolen one tumble down!
 
       // Pick an exit direction with enough runway (~150px+) so user can catch it
       float distLeft = static_cast<float>(m_critter.pos.x()) + 45.0f;
@@ -720,17 +926,9 @@ void TreeWidget::updateAnimations() {
     }
   }
 
-  // Update Gifts (Falling, skip currently dragged gift)
-  for (int i = 0; i < m_gifts.size(); ++i) {
-    if (i == m_draggedGiftIndex) {
-      continue;
-    }
-    auto &gift = m_gifts[i];
-    if (gift.currentY < gift.targetY) {
-      gift.currentY = std::min(gift.currentY + gift.fallSpeed, gift.targetY);
-      gift.pos.setY(gift.currentY);
-      needsRepaint = true;
-    }
+  // Update Gifts (2D gravity, stacking, and tipping)
+  if (updateGiftPhysics(0.03f)) {
+    needsRepaint = true;
   }
 
   if (updateCritter(30.0f)) {
@@ -836,10 +1034,20 @@ void TreeWidget::drawGift(QPainter &painter, const Gift &gift) {
   painter.drawRect(rect);
 
   // Ribbon
-  painter.setBrush(QColor(255, 255, 255, 200));
+  painter.setBrush(QColor(255, 255, 255, 210));
   painter.setPen(Qt::NoPen);
-  painter.drawRect(-s / 6, -s / 2, s / 3, s);
-  painter.drawRect(-s / 2, -s / 6, s, s / 3);
+  painter.drawRect(QRectF(-s / 6, -s / 2, s / 3, s));
+  painter.drawRect(QRectF(-s / 2, -s / 6, s, s / 3));
+
+  // Small festive bow loops on top
+  painter.setPen(QPen(QColor(255, 255, 255, 225), 1.6));
+  painter.setBrush(QColor(255, 255, 255, 165));
+  float bowW = s * 0.22f;
+  float bowH = s * 0.14f;
+  painter.drawEllipse(QPointF(-bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
+                      bowH);
+  painter.drawEllipse(QPointF(bowW * 0.7f, -s * 0.5f - bowH * 0.45f), bowW,
+                      bowH);
 
   painter.restore();
 }
@@ -1021,6 +1229,10 @@ void TreeWidget::mousePressEvent(QMouseEvent *event) {
         m_draggedGiftIndex = hitTestGift(event->position());
         if (m_draggedGiftIndex != -1) {
           m_dragOffset = m_gifts[m_draggedGiftIndex].pos - event->position();
+          m_gifts[m_draggedGiftIndex].vx = 0.0f;
+          m_gifts[m_draggedGiftIndex].vy = 0.0f;
+          m_gifts[m_draggedGiftIndex].angularVel = 0.0f;
+          wakeAllGifts();
         }
       }
 
@@ -1041,10 +1253,15 @@ void TreeWidget::mouseMoveEvent(QMouseEvent *event) {
     m_ornaments[m_draggedOrnamentIndex].pos = event->position() + m_dragOffset;
     update();
   } else if (m_draggedGiftIndex != -1) {
+    float half = giftSizePx(m_gifts[m_draggedGiftIndex].size) * 0.5f;
     QPointF newPos = event->position() + m_dragOffset;
-    newPos.setY(std::min(static_cast<float>(newPos.y()), FLOOR_Y));
+    newPos.setX(std::clamp(static_cast<float>(newPos.x()), half + 16.0f,
+                           static_cast<float>(TREE_WIDTH) - half - 16.0f));
+    newPos.setY(std::min(static_cast<float>(newPos.y()), FLOOR_Y - half));
     m_gifts[m_draggedGiftIndex].pos = newPos;
-    m_gifts[m_draggedGiftIndex].currentY = static_cast<float>(newPos.y());
+    m_gifts[m_draggedGiftIndex].vx = 0.0f;
+    m_gifts[m_draggedGiftIndex].vy = 0.0f;
+    m_gifts[m_draggedGiftIndex].resting = false;
     update();
   } else if (m_isWindowDragging) {
     QPointF travel = event->position() - m_lastPressPos;
@@ -1077,20 +1294,32 @@ void TreeWidget::mouseReleaseEvent(QMouseEvent *event) {
     if (m_giftPlacementMode) {
       Gift newGift;
       newGift.id = m_nextGiftId++;
-      QPointF clickPos = event->position();
-      if (clickPos.y() > FLOOR_Y) {
-        clickPos.setY(FLOOR_Y);
-      }
-
-      newGift.pos = clickPos;
-      newGift.currentY = static_cast<float>(clickPos.y());
-      newGift.targetY = FLOOR_Y;
       newGift.color = m_nextGiftColor;
       newGift.size = m_nextGiftSize;
 
+      float half = giftSizePx(newGift.size) * 0.5f;
+      QPointF clickPos = event->position();
+      clickPos.setX(std::clamp(static_cast<float>(clickPos.x()), half + 16.0f,
+                               static_cast<float>(TREE_WIDTH) - half - 16.0f));
+      clickPos.setY(std::min(static_cast<float>(clickPos.y()), FLOOR_Y - half));
+
+      // If dropped directly over an existing gift, start slightly above it so it stacks cleanly
+      for (const auto &other : m_gifts) {
+        float otherHalf = giftSizePx(other.size) * 0.5f;
+        float dx = std::abs(static_cast<float>(clickPos.x() - other.pos.x()));
+        if (dx < (half + otherHalf) * 0.85f) {
+          float aboveY = static_cast<float>(other.pos.y()) - otherHalf - half - 2.0f;
+          if (clickPos.y() > aboveY) {
+            clickPos.setY(aboveY);
+          }
+        }
+      }
+
+      newGift.pos = clickPos;
+      newGift.resting = false;
       auto *rng = QRandomGenerator::global();
       newGift.rotation =
-          static_cast<float>(rng->generateDouble()) * 60.0f - 30.0f;
+          static_cast<float>(rng->generateDouble()) * 16.0f - 8.0f;
 
       m_gifts.append(newGift);
       setGiftPlacementMode(false);
@@ -1199,6 +1428,7 @@ void TreeWidget::contextMenuEvent(QContextMenuEvent *event) {
     connect(removeAction, &QAction::triggered, this,
             [this, clickedGiftIndex]() {
               m_gifts.removeAt(clickedGiftIndex);
+              wakeAllGifts();
               saveState();
               update();
             });
@@ -1287,8 +1517,55 @@ void TreeWidget::contextMenuEvent(QContextMenuEvent *event) {
 
   menu.addSeparator();
 
-  QAction *incSnowAction = menu.addAction("Karı Artır");
-  QAction *decSnowAction = menu.addAction("Karı Azalt");
+  QMenu *snowMenu = menu.addMenu("Kar Ayarları");
+
+  QAction *snowToggleAction = snowMenu->addAction("Kar Yağışı");
+  snowToggleAction->setCheckable(true);
+  snowToggleAction->setChecked(m_snowEnabled);
+  connect(snowToggleAction, &QAction::toggled, this, [this](bool enabled) {
+    m_snowEnabled = enabled;
+    applySnowSettings();
+    saveState();
+  });
+
+  QAction *frontSnowAction =
+      snowMenu->addAction("Ön Plan Karı (Ağacın Önünde)");
+  frontSnowAction->setCheckable(true);
+  frontSnowAction->setChecked(m_frontSnowEnabled);
+  frontSnowAction->setEnabled(m_snowEnabled);
+  connect(frontSnowAction, &QAction::toggled, this, [this](bool enabled) {
+    m_frontSnowEnabled = enabled;
+    applySnowSettings();
+    saveState();
+  });
+
+  QAction *fullScreenSnowAction =
+      snowMenu->addAction("Tüm Ekranda Kar Yağsın");
+  fullScreenSnowAction->setCheckable(true);
+  fullScreenSnowAction->setChecked(m_fullScreenSnow);
+  fullScreenSnowAction->setEnabled(m_snowEnabled);
+  connect(fullScreenSnowAction, &QAction::toggled, this, [this](bool enabled) {
+    m_fullScreenSnow = enabled;
+    applySnowSettings();
+    saveState();
+  });
+
+  QAction *windySnowAction = snowMenu->addAction("Rüzgarlı Kar");
+  windySnowAction->setCheckable(true);
+  windySnowAction->setChecked(m_windySnow);
+  windySnowAction->setEnabled(m_snowEnabled);
+  connect(windySnowAction, &QAction::toggled, this, [this](bool enabled) {
+    m_windySnow = enabled;
+    applySnowSettings();
+    saveState();
+  });
+
+  snowMenu->addSeparator();
+
+  QAction *incSnowAction = snowMenu->addAction("Karı Artır");
+  QAction *decSnowAction = snowMenu->addAction("Karı Azalt");
+  incSnowAction->setEnabled(m_snowEnabled);
+  decSnowAction->setEnabled(m_snowEnabled);
 
   connect(incSnowAction, &QAction::triggered, this, [this]() {
     if (m_backSnow)

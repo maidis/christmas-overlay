@@ -16,13 +16,14 @@ struct GiftOption {
 
 struct Gift {
   uint64_t id = 0;
-  QPointF pos;
-  float currentY = 0.0f;
-  float targetY = 0.0f;
+  QPointF pos; // Center of the gift box
+  float vx = 0.0f;
+  float vy = 0.0f;
   float rotation = 0.0f;
+  float angularVel = 0.0f;
+  bool resting = false;
   GiftColor color = GiftColor::Red;
   GiftSize size = GiftSize::Medium;
-  float fallSpeed = 2.0f;
 };
 
 #endif // TREE_DATA_H

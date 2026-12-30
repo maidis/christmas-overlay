@@ -23,49 +23,116 @@ SnowOverlay::SnowOverlay(bool isForeground, QWidget *parent)
   setAttribute(Qt::WA_ShowWithoutActivating);
 
   QScreen *screen = QApplication::primaryScreen();
-  m_screenWidth = 400; // Fixed column width matching tree width
+  m_screenWidth = m_columnWidth;
   m_screenHeight = screen ? screen->geometry().height() : 1080;
   setFixedSize(m_screenWidth, m_screenHeight);
 
-  addSnowflakes(DEFAULT_SNOWFLAKES);
+  rebuildSnowCount();
 
   m_timer = new QTimer(this);
   connect(m_timer, &QTimer::timeout, this, &SnowOverlay::updateSnow);
   m_timer->start(33);
 }
 
+int SnowOverlay::effectiveTargetCount() const {
+  if (m_baseIntensity <= 0) {
+    return 0;
+  }
+  double widthRatio =
+      static_cast<double>(m_screenWidth) / static_cast<double>(m_columnWidth);
+  int scaled = qRound(m_baseIntensity * std::max(1.0, widthRatio));
+  return std::clamp(scaled, 0, MAX_RENDERED_SNOWFLAKES);
+}
+
+void SnowOverlay::setFullScreen(bool enabled) {
+  if (m_fullScreen == enabled) {
+    return;
+  }
+  m_fullScreen = enabled;
+  syncToTree(m_lastTreePos, m_columnWidth);
+}
+
+void SnowOverlay::setWindy(bool enabled) { m_windy = enabled; }
+
+void SnowOverlay::setActive(bool active) {
+  m_active = active;
+  if (m_active) {
+    if (!m_timer->isActive()) {
+      m_timer->start(33);
+    }
+    show();
+    update();
+  } else {
+    m_timer->stop();
+    hide();
+  }
+}
+
 void SnowOverlay::syncToTree(const QPoint &treePos, int treeWidth) {
-  QPoint probePoint(treePos.x() + treeWidth / 2, treePos.y() + 10);
+  m_lastTreePos = treePos;
+  m_columnWidth = std::max(100, treeWidth);
+
+  QPoint probePoint(treePos.x() + m_columnWidth / 2, treePos.y() + 10);
   QScreen *screen = QGuiApplication::screenAt(probePoint);
   if (!screen) {
     screen = QApplication::primaryScreen();
   }
 
+  int targetW = m_columnWidth;
+  int targetH = 1080;
+  int targetX = treePos.x();
+  int targetY = 0;
+
   if (screen) {
     QRect geom = screen->geometry();
-    if (geom.height() != m_screenHeight || treeWidth != m_screenWidth) {
-      m_screenWidth = treeWidth;
-      m_screenHeight = geom.height();
-      setFixedSize(m_screenWidth, m_screenHeight);
+    targetH = geom.height();
+    targetY = geom.top();
+    if (m_fullScreen) {
+      targetW = geom.width();
+      targetX = geom.left();
+    }
+  }
 
-      auto *gen = QRandomGenerator::global();
-      for (auto &s : m_snowflakes) {
-        if (s.pos.y() > m_screenHeight) {
-          s.pos.setY(gen->bounded(m_screenHeight));
-        }
-        if (s.pos.x() < 0 || s.pos.x() > m_screenWidth) {
-          s.pos.setX(gen->bounded(m_screenWidth));
-        }
+  bool sizeChanged = (targetW != m_screenWidth || targetH != m_screenHeight);
+  if (sizeChanged) {
+    int oldW = std::max(1, m_screenWidth);
+    m_screenWidth = targetW;
+    m_screenHeight = targetH;
+    setFixedSize(m_screenWidth, m_screenHeight);
+
+    auto *gen = QRandomGenerator::global();
+    double scaleX = static_cast<double>(m_screenWidth) / oldW;
+    for (auto &s : m_snowflakes) {
+      s.pos.setX(s.pos.x() * scaleX);
+      if (s.pos.y() > m_screenHeight) {
+        s.pos.setY(gen->bounded(m_screenHeight));
+      }
+      if (s.pos.x() < 0 || s.pos.x() > m_screenWidth) {
+        s.pos.setX(gen->bounded(m_screenWidth));
       }
     }
-    move(treePos.x(), geom.top());
-  } else {
-    move(treePos.x(), 0);
+    rebuildSnowCount();
+  }
+
+  move(targetX, targetY);
+  if (sizeChanged && m_active) {
+    update();
+  }
+}
+
+void SnowOverlay::rebuildSnowCount() {
+  int target = effectiveTargetCount();
+  int current = static_cast<int>(m_snowflakes.size());
+  if (target > current) {
+    addSnowflakes(target - current);
+  } else if (target < current) {
+    m_snowflakes.resize(target);
   }
 }
 
 void SnowOverlay::addSnowflakes(int count) {
-  int available = MAX_SNOWFLAKES - static_cast<int>(m_snowflakes.size());
+  int available =
+      MAX_RENDERED_SNOWFLAKES - static_cast<int>(m_snowflakes.size());
   int toAdd = std::clamp(count, 0, std::max(0, available));
   if (toAdd <= 0) {
     return;
@@ -75,7 +142,8 @@ void SnowOverlay::addSnowflakes(int count) {
   m_snowflakes.reserve(m_snowflakes.size() + toAdd);
   for (int i = 0; i < toAdd; ++i) {
     Snowflake s;
-    s.pos = QPointF(gen->bounded(m_screenWidth), gen->bounded(m_screenHeight));
+    s.pos = QPointF(gen->bounded(std::max(1, m_screenWidth)),
+                    gen->bounded(std::max(1, m_screenHeight)));
 
     if (m_isForeground) {
       s.speed = 1.2f + static_cast<float>(gen->generateDouble()) * 2.5f;
@@ -92,35 +160,38 @@ void SnowOverlay::addSnowflakes(int count) {
 }
 
 void SnowOverlay::changeSnowIntensity(int delta) {
-  setSnowflakeCount(static_cast<int>(m_snowflakes.size()) + delta);
+  setBaseIntensity(m_baseIntensity + delta);
 }
 
-void SnowOverlay::setSnowflakeCount(int count) {
-  int target = std::clamp(count, 0, MAX_SNOWFLAKES);
-  int current = static_cast<int>(m_snowflakes.size());
-  if (target > current) {
-    addSnowflakes(target - current);
-    update();
-  } else if (target < current) {
-    m_snowflakes.resize(target);
+void SnowOverlay::setBaseIntensity(int count) {
+  m_baseIntensity = std::clamp(count, 0, MAX_BASE_INTENSITY);
+  rebuildSnowCount();
+  if (m_active) {
     update();
   }
 }
 
 void SnowOverlay::updateSnow() {
-  if (m_snowflakes.isEmpty()) {
+  if (!m_active || m_snowflakes.isEmpty()) {
     return;
   }
 
   auto *gen = QRandomGenerator::global();
+  float windX = m_windy ? (m_isForeground ? 2.1f : 0.95f) : 0.0f;
+
   for (auto &s : m_snowflakes) {
     s.pos.ry() += s.speed;
     s.driftPhase += 0.05f;
-    s.pos.rx() += std::sin(s.driftPhase) * s.drift;
+    s.pos.rx() += std::sin(s.driftPhase) * s.drift + windX;
 
     if (s.pos.y() > m_screenHeight) {
       s.pos.setY(-20);
-      s.pos.setX(gen->bounded(m_screenWidth));
+      s.pos.setX(gen->bounded(std::max(1, m_screenWidth)));
+    }
+    if (m_windy && s.pos.x() > m_screenWidth + 10) {
+      s.pos.setX(-10);
+    } else if (s.pos.x() < -12) {
+      s.pos.setX(m_screenWidth + 8);
     }
   }
   update();
@@ -133,7 +204,7 @@ void SnowOverlay::paintEvent(QPaintEvent *) {
   painter.fillRect(rect(), Qt::transparent);
   painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
 
-  if (m_snowflakes.isEmpty()) {
+  if (!m_active || m_snowflakes.isEmpty()) {
     return;
   }
 

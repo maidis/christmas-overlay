@@ -526,36 +526,54 @@ void drawHeartShape(QPainter &painter, const QPointF &pos, float size,
 
 } // namespace
 
+float Critter::scaleFactor() const {
+  switch (species) {
+  case CritterSpecies::Squirrel:
+    return 1.30f;
+  case CritterSpecies::Cat:
+    return 1.40f;
+  case CritterSpecies::Raccoon:
+    return 1.42f;
+  case CritterSpecies::Fox:
+    return 1.48f;
+  }
+  return 1.40f;
+}
+
 QRectF Critter::hitRect() const {
-  return QRectF(pos.x() - 34.0f, pos.y() - 56.0f, 68.0f, 62.0f);
+  float s = scaleFactor();
+  return QRectF(pos.x() - 32.0f * s, pos.y() - 52.0f * s, 64.0f * s, 58.0f * s);
 }
 
 QPointF Critter::carriedGiftAnchor(float giftSizePx) const {
-  float bob = std::abs(std::sin(walkPhase)) * 3.0f;
+  float s = scaleFactor();
+  float bob = std::abs(std::sin(walkPhase)) * 3.2f * s;
   if (giftSizePx <= 22.0f) {
     // Small gift held right in front of the snout so the face stays visible
-    float snoutX = (species == CritterSpecies::Squirrel) ? 20.0f : 26.0f;
+    float snoutX = ((species == CritterSpecies::Squirrel) ? 20.0f : 26.0f) * s;
     float offsetX = snoutX + giftSizePx * 0.42f;
-    float offsetY = -12.0f;
+    float offsetY = -12.0f * s;
     return QPointF(pos.x() + facing * offsetX, pos.y() + offsetY - bob);
   }
-  // Medium / Large gifts carried proudly on the critter's back!
-  float backX = -3.0f;
-  float backY = -19.5f - giftSizePx * 0.46f;
+  // Medium / Large gifts carried proudly on the critter's back
+  float backX = -3.0f * s;
+  float backY = -19.5f * s - giftSizePx * 0.48f;
   return QPointF(pos.x() + facing * backX, pos.y() + backY - bob);
 }
 
 void Critter::spawnHearts(int count) {
+  float s = scaleFactor();
   auto *rng = QRandomGenerator::global();
   for (int i = 0; i < count; ++i) {
     HeartParticle h;
-    float spreadX = static_cast<float>(rng->generateDouble()) * 28.0f - 14.0f;
-    float spreadY = static_cast<float>(rng->generateDouble()) * 10.0f;
-    h.pos = QPointF(pos.x() + facing * 10.0f + spreadX,
-                    pos.y() - 32.0f - spreadY);
-    h.vx = static_cast<float>(rng->generateDouble()) * 18.0f - 9.0f;
-    h.vy = -(22.0f + static_cast<float>(rng->generateDouble()) * 18.0f);
-    h.size = 4.5f + static_cast<float>(rng->generateDouble()) * 3.0f;
+    float spreadX =
+        (static_cast<float>(rng->generateDouble()) * 32.0f - 16.0f) * s;
+    float spreadY = static_cast<float>(rng->generateDouble()) * 10.0f * s;
+    h.pos = QPointF(pos.x() + facing * 10.0f * s + spreadX,
+                    pos.y() - 34.0f * s - spreadY);
+    h.vx = static_cast<float>(rng->generateDouble()) * 20.0f - 10.0f;
+    h.vy = -(24.0f + static_cast<float>(rng->generateDouble()) * 18.0f);
+    h.size = 5.5f + static_cast<float>(rng->generateDouble()) * 3.2f;
     h.life = 0.85f + static_cast<float>(rng->generateDouble()) * 0.25f;
     hearts.append(h);
   }
@@ -587,12 +605,14 @@ void CritterRenderer::draw(QPainter &painter, const Critter &critter) {
                  critter.state == CritterState::CarryingAway ||
                  critter.state == CritterState::LeavingHappy);
 
-  float bounceAmp = (critter.species == CritterSpecies::Squirrel) ? 4.8f : 2.6f;
+  float baseScale = critter.scaleFactor();
+  float bounceAmp =
+      ((critter.species == CritterSpecies::Squirrel) ? 4.8f : 2.6f) * baseScale;
   float bounceY = moving ? std::abs(std::sin(critter.walkPhase)) * bounceAmp : 0.0f;
 
   // Soft ground shadow beneath the critter
   {
-    float shadowRx = 18.0f - bounceY * 0.45f;
+    float shadowRx = 18.0f * baseScale - bounceY * 0.35f;
     QRadialGradient shGrad(critter.pos.x(), critter.pos.y() + 1.0f, shadowRx);
     shGrad.setColorAt(0.0, QColor(0, 0, 0, 80));
     shGrad.setColorAt(1.0, Qt::transparent);
@@ -608,8 +628,8 @@ void CritterRenderer::draw(QPainter &painter, const Critter &critter) {
   painter.translate(critter.pos.x(), critter.pos.y() - bounceY);
 
   // Cute affectionate squish when being petted!
-  float scaleX = static_cast<float>(critter.facing);
-  float scaleY = 1.0f;
+  float scaleX = static_cast<float>(critter.facing) * baseScale;
+  float scaleY = baseScale;
   if (critter.state == CritterState::Petted) {
     float squish = std::sin(critter.petPulse) * 0.06f;
     scaleX *= (1.0f + squish);

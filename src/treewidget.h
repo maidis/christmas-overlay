@@ -42,6 +42,7 @@ public:
     m_frontSnow = front;
   }
   void syncSnowLayers();
+  void applySnowSettings();
   bool loadState();
   void resetTree();
   static QString stateFilePath();
@@ -73,6 +74,8 @@ private:
   int hitTestGift(const QPointF &pos) const;
   int findGiftIndexById(uint64_t id) const;
   bool hasLandedGift() const;
+  void wakeAllGifts();
+  bool updateGiftPhysics(float dtSec);
   void scheduleNextCritter(bool firstVisit = false);
   void spawnRandomCritter();
   bool updateCritter(float dtMs);
@@ -95,6 +98,12 @@ private:
   GiftColor m_nextGiftColor = GiftColor::Red;
   GiftSize m_nextGiftSize = GiftSize::Medium;
   bool m_giftPlacementMode = false;
+
+  // Snow settings
+  bool m_snowEnabled = true;
+  bool m_frontSnowEnabled = true;
+  bool m_fullScreenSnow = false;
+  bool m_windySnow = false;
 
   TreeModel m_treeModel;
   QPixmap m_treePixmap;
