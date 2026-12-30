@@ -3,6 +3,7 @@
 
 #include <QPointF>
 #include <QString>
+#include <cstdint>
 
 enum class GiftColor { Red, Blue, Gold };
 enum class GiftSize { Small, Medium, Large };
@@ -14,6 +15,7 @@ struct GiftOption {
 };
 
 struct Gift {
+  uint64_t id = 0;
   QPointF pos;
   float currentY = 0.0f;
   float targetY = 0.0f;

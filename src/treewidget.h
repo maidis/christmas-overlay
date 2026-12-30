@@ -1,6 +1,7 @@
 #ifndef TREEWIDGET_H
 #define TREEWIDGET_H
 
+#include "critter.h"
 #include "tree_data.h"
 #include "treerenderer.h"
 #include <QCloseEvent>
@@ -11,9 +12,12 @@
 #include <QPixmap>
 #include <QPointF>
 #include <QRectF>
+#include <QString>
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
+#include <cstdint>
+#include <optional>
 
 enum class OrnamentType { Red, Gold, Blue, Silver, Purple, Star, Message };
 
@@ -38,9 +42,13 @@ public:
     m_frontSnow = front;
   }
   void syncSnowLayers();
+  bool loadState();
+  void resetTree();
+  static QString stateFilePath();
 
 public slots:
   void raiseFrontSnow();
+  void saveState() const;
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -55,13 +63,20 @@ private slots:
   void updateAnimations();
   void setTreeType(TreeType type);
   void setOrnamentType(OrnamentType type);
+  void confirmAndResetTree();
 
 private:
-  void rebuildTree();
+  void rebuildTree(std::optional<uint32_t> customSeed = std::nullopt);
   void refreshTreePixmap();
   void setGiftPlacementMode(bool enabled);
   int hitTestOrnament(const QPointF &pos) const;
   int hitTestGift(const QPointF &pos) const;
+  int findGiftIndexById(uint64_t id) const;
+  bool hasLandedGift() const;
+  void scheduleNextCritter(bool firstVisit = false);
+  void spawnRandomCritter();
+  bool updateCritter(float dtMs);
+  void petCritter();
   QRectF messageBoundingRect(const Ornament &orn) const;
   static float giftSizePx(GiftSize size);
 
@@ -87,6 +102,10 @@ private:
   QPainterPath m_treePath;
   QVector<Ornament> m_ornaments;
   QVector<Gift> m_gifts;
+  uint64_t m_nextGiftId = 1;
+  Critter m_critter;
+  bool m_crittersEnabled = true;
+  float m_critterCooldownMs = 14000.0f;
   QTimer *m_timer;
   SnowOverlay *m_backSnow = nullptr;
   SnowOverlay *m_frontSnow = nullptr;
@@ -98,6 +117,7 @@ private:
 
   // Window Drag & Add Ornament Logic
   bool m_isWindowDragging = false;
+  bool m_windowDidMove = false;
   bool m_potentialAddOrnament = false;
   QPointF m_lastPressPos;
   QPoint m_windowDragStartPos;

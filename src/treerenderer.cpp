@@ -143,7 +143,7 @@ TreePalette cedarPalette() {
   return p;
 }
 
-TreeSpec buildSpec(TreeType type) {
+TreeSpec buildSpec(TreeType type, std::optional<uint32_t> customSeed) {
   TreeSpec spec;
   switch (type) {
   case TreeType::Classic:
@@ -266,8 +266,11 @@ TreeSpec buildSpec(TreeType type) {
     break;
 
   case TreeType::Procedural: {
-    auto *globalRng = QRandomGenerator::global();
-    spec.seed = globalRng->generate();
+    if (customSeed.has_value()) {
+      spec.seed = *customSeed;
+    } else {
+      spec.seed = QRandomGenerator::global()->generate();
+    }
     QRandomGenerator rng(spec.seed);
 
     // Choose a realistic conifer silhouette archetype
@@ -358,13 +361,15 @@ TreeSpec buildSpec(TreeType type) {
 } // namespace
 
 TreeModel TreeRenderer::generate(TreeType type, int width, int height,
-                                 float floorY) {
+                                 float floorY,
+                                 std::optional<uint32_t> customSeed) {
   Q_UNUSED(height);
-  TreeSpec spec = buildSpec(type);
+  TreeSpec spec = buildSpec(type, customSeed);
   QRandomGenerator rng(spec.seed);
 
   TreeModel model;
   model.type = type;
+  model.seed = spec.seed;
   model.palette = spec.palette;
   model.centerX = width * 0.5f;
   model.trunkBottomY = floorY;

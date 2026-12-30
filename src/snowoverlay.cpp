@@ -27,7 +27,7 @@ SnowOverlay::SnowOverlay(bool isForeground, QWidget *parent)
   m_screenHeight = screen ? screen->geometry().height() : 1080;
   setFixedSize(m_screenWidth, m_screenHeight);
 
-  addSnowflakes(200);
+  addSnowflakes(DEFAULT_SNOWFLAKES);
 
   m_timer = new QTimer(this);
   connect(m_timer, &QTimer::timeout, this, &SnowOverlay::updateSnow);
@@ -92,14 +92,17 @@ void SnowOverlay::addSnowflakes(int count) {
 }
 
 void SnowOverlay::changeSnowIntensity(int delta) {
-  if (delta > 0) {
-    addSnowflakes(delta);
+  setSnowflakeCount(static_cast<int>(m_snowflakes.size()) + delta);
+}
+
+void SnowOverlay::setSnowflakeCount(int count) {
+  int target = std::clamp(count, 0, MAX_SNOWFLAKES);
+  int current = static_cast<int>(m_snowflakes.size());
+  if (target > current) {
+    addSnowflakes(target - current);
     update();
-  } else if (delta < 0) {
-    int toRemove = std::min(-delta, static_cast<int>(m_snowflakes.size()));
-    for (int i = 0; i < toRemove; ++i) {
-      m_snowflakes.removeLast();
-    }
+  } else if (target < current) {
+    m_snowflakes.resize(target);
     update();
   }
 }

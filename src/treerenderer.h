@@ -8,6 +8,7 @@
 #include <QPointF>
 #include <QVector>
 #include <cstdint>
+#include <optional>
 
 enum class TreeType {
   Classic,
@@ -61,6 +62,7 @@ struct TreeTier {
 
 struct TreeModel {
   TreeType type = TreeType::Classic;
+  uint32_t seed = 0;
   TreePalette palette;
   QPainterPath trunkPath;
   QPainterPath hitPath; // Combined foliage + trunk path for hit testing
@@ -75,8 +77,8 @@ struct TreeModel {
 
 class TreeRenderer {
 public:
-  static TreeModel generate(TreeType type, int width, int height,
-                            float floorY);
+  static TreeModel generate(TreeType type, int width, int height, float floorY,
+                            std::optional<uint32_t> customSeed = std::nullopt);
   static void render(QPainter &painter, const TreeModel &model);
   static QPixmap renderToPixmap(const TreeModel &model, int width, int height,
                                 qreal dpr);

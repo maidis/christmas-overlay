@@ -1,53 +1,48 @@
 # 🎄 Christmas Tree Overlay
 
-A festive, interactive Christmas tree overlay for your desktop. Built with C++ and Qt6, this cross-platform application brings holiday cheer to your Windows, macOS, or Linux desktop with procedural trees, falling gifts, and dynamic snow.
+A lightweight, interactive Christmas tree desktop overlay built with C++17 and Qt6 for Windows, macOS, and Linux.
 
 ![Release](https://img.shields.io/github/v/release/maidis/christmas-overlay?color=gold)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20|%20macOS%20|%20Linux-blue)
 
-## ✨ Features
+![Christmas Tree Overlay](assets/screenshot.png)
 
-- **🌲 8 Conifer Tree Varieties**: Choose from 7 handcrafted layered styles (*Klasik Köknar*, *Karlı Çam*, *Mavi Ladin*, *Gece Çamı*, *Altın Selvi*, *Buzul Ladini*, *Kızıl Sedir*) or generate a natural, botanically proportioned conifer with **Prosedürel**.
-- **🎁 Falling Gift Boxes**: Choose from 9 combinations of colors (Red, Blue, Gold) and sizes (Small, Medium, Large). Watch them fall gracefully from your cursor to the floor, or drag them to reposition.
-- **🎨 Interactive Decoration**: Click to place ornaments, stars, or hanging cardboard text messages on your tree, and drag any item to rearrange.
-- **❄️ Dynamic Parallax Snow**: Two-layer depth snow synced to your active monitor, with right-click options to "Karı Artır" (Increase Snow) or "Karı Azalt" (Decrease Snow).
-- **🚀 Ultra-Lightweight**: Frameless, transparent, zero external assets, and designed to sit subtly on your desktop.
+## Features
 
-## 📥 Installation
+- **8 Conifer Varieties**: Switch between 7 layered styles (*Klasik Köknar*, *Karlı Çam*, *Mavi Ladin*, *Gece Çamı*, *Altın Selvi*, *Buzul Ladini*, *Kızıl Sedir*) or generate natural procedural conifers.
+- **Interactive Decoration**: Place glowing ornaments, stars, hanging cardboard text messages, and falling gift boxes, and drag any item to rearrange.
+- **Parallax Snow**: Two-layer snow synced to your active monitor with adjustable intensity.
+- **Mischievous Critters**: A squirrel, fox, cat, or raccoon occasionally sneaks in to steal a gift box. Click to pet them and rescue your gift (toggleable in the menu).
+- **Auto-Save and Reset**: Your tree, decorations, gifts, snow intensity, and screen position are restored automatically on launch, with a confirmation-guarded reset option.
 
-You can download the latest pre-compiled binaries for your operating system from the [Releases](https://github.com/maidis/christmas-overlay/releases) page.
+## Installation
 
-- **Windows**: Download the `.zip`, extract, and run `ChristmasOverlay.exe`.
-- **macOS**: Download the `.dmg`, open it, and move the app to your Applications folder.
-- **Linux**: Download the `.AppImage`, make it executable (`chmod +x ...`), and run it.
+Download the latest release for your platform from the [Releases](https://github.com/maidis/christmas-overlay/releases) page:
 
-## 🛠️ Build from Source
+- **Windows**: Extract the `.zip` archive and run `ChristmasOverlay.exe`.
+- **macOS**: Open the `.dmg` image and drag `ChristmasOverlay.app` to Applications.
+- **Linux**: Make the `.AppImage` executable (`chmod +x ...`) and run it.
 
-### Prerequisites
-- Qt 6.5 or newer
-- CMake 3.16 or newer
-- A C++17 compatible compiler
+## Build from Source
 
-### Steps
+Requires Qt 6.5+, CMake 3.16+, and a C++17 compiler.
+
 ```bash
-# Clone the repository
 git clone https://github.com/maidis/christmas-overlay.git
 cd christmas-overlay
-
-# Configure and build (pass -DCMAKE_PREFIX_PATH=<path-to-qt> if Qt6 is not in PATH)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-## 🖱️ Controls
-- **Left Click (on tree)**: Place the currently selected ornament or message (or drop a gift while in gift placement mode).
-- **Left Click & Drag**: Move the tree (with synced snow layers), placed ornaments, messages, or gift boxes.
-- **Right Click (on tree area / items)**: Open the context menu to switch tree or ornament types, add gift boxes, remove a clicked item, control snow intensity, or exit.
+## Controls
+
+- **Left Click (on tree)**: Place the selected ornament or drop a gift box.
+- **Left Click & Drag**: Move the tree, ornaments, messages, or gift boxes.
+- **Left Click (on critter)**: Pet the animal and rescue your gift.
+- **Right Click**: Open the context menu (tree types, ornaments, gifts, snow, critters, reset, exit).
 - **Esc**: Cancel gift placement mode.
 
-## 📄 License
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## License
 
----
-*Developed with ❤️ for the holiday season.*
+Licensed under the MIT License. See [LICENSE](LICENSE) for details.

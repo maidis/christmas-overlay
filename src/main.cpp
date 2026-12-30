@@ -6,6 +6,8 @@
 
 int main(int argc, char *argv[]) {
   QApplication a(argc, argv);
+  QCoreApplication::setOrganizationName("Maidis");
+  QCoreApplication::setApplicationName("ChristmasOverlay");
 
   TreeWidget tree;
   SnowOverlay backSnow(false);
@@ -13,15 +15,22 @@ int main(int argc, char *argv[]) {
 
   tree.setSnowLayers(&backSnow, &frontSnow);
 
-  if (QScreen *screen = QApplication::primaryScreen()) {
-    QRect screenGeometry = screen->availableGeometry();
-    int x = screenGeometry.left() + (screenGeometry.width() - tree.width()) / 2;
-    int y =
-        screenGeometry.top() + (screenGeometry.height() - tree.height()) / 2;
-    tree.move(x, y);
+  bool restoredPos = tree.loadState();
+  if (!restoredPos) {
+    if (QScreen *screen = QApplication::primaryScreen()) {
+      QRect screenGeometry = screen->availableGeometry();
+      int x =
+          screenGeometry.left() + (screenGeometry.width() - tree.width()) / 2;
+      int y =
+          screenGeometry.top() + (screenGeometry.height() - tree.height()) / 2;
+      tree.move(x, y);
+    }
   }
 
   tree.syncSnowLayers();
+
+  QObject::connect(&a, &QCoreApplication::aboutToQuit, &tree,
+                   &TreeWidget::saveState);
 
   backSnow.show();
   tree.show();
